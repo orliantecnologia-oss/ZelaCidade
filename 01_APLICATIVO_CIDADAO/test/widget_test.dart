@@ -1,0 +1,186 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:zela_core/zela_core.dart';
+
+import 'package:zela_cidadao/features/auth/presentation/auth_screen.dart';
+import 'package:zela_cidadao/features/home/presentation/home_screen.dart';
+import 'package:zela_cidadao/features/occurrences/presentation/occurrence_detail_screen.dart';
+import 'package:zela_cidadao/features/onboarding/presentation/welcome_screen.dart';
+import 'package:zela_cidadao/features/public_map/presentation/public_map_screen.dart';
+import 'package:zela_cidadao/features/report/presentation/report_occurrence_screen.dart';
+
+Widget _buildCitizenHarness({
+  required Widget screen,
+  required ThemeData theme,
+  double textScale = 1.0,
+}) {
+  return ProviderScope(
+    child: MediaQuery(
+      data: MediaQueryData(
+        size: const Size(390, 844),
+        textScaler: TextScaler.linear(textScale),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
+        viewPadding: const EdgeInsets.only(top: 47, bottom: 34),
+      ),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        locale: const Locale('pt', 'BR'),
+        supportedLocales: const [Locale('pt', 'BR')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: screen,
+      ),
+    ),
+  );
+}
+
+Future<void> _verifyScreen({
+  required WidgetTester tester,
+  required String name,
+  required Widget Function() builder,
+  bool captureGoldens = true,
+}) async {
+  await tester.binding.setSurfaceSize(const Size(390, 844));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+
+  final handle = tester.ensureSemantics();
+  try {
+    // 1. Light Mode + Acessibilidade WCAG/Android
+    await tester.pumpWidget(
+      _buildCitizenHarness(screen: builder(), theme: AppTheme.light),
+    );
+    await tester.runAsync(() async {
+      final ctx = tester.element(find.byType(MaterialApp));
+      await CristoItaperunaHero.precacheHero(ctx);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    });
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.takeException(), isNull, reason: '$name Light falhou');
+
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+    if (captureGoldens) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/${name}_light.png'),
+      );
+    }
+
+    // 2. Dark Mode + Contraste + Tap Targets
+    await tester.pumpWidget(
+      _buildCitizenHarness(screen: builder(), theme: AppTheme.dark),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull, reason: '$name Dark falhou');
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+    if (captureGoldens) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/${name}_dark.png'),
+      );
+    }
+
+    // 3. Font Scale 1.3x + 2.0x (sem overflow)
+    await tester.pumpWidget(
+      _buildCitizenHarness(
+        screen: builder(),
+        theme: AppTheme.light,
+        textScale: 1.3,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull, reason: '$name 1.3x falhou');
+
+    if (captureGoldens) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/${name}_scale130.png'),
+      );
+    }
+
+    await tester.pumpWidget(
+      _buildCitizenHarness(
+        screen: builder(),
+        theme: AppTheme.light,
+        textScale: 2.0,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull, reason: '$name 2.0x falhou');
+  } finally {
+    handle.dispose();
+  }
+}
+
+void main() {
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    ZelaMapRuntimeConfig.enableNetworkTiles = false;
+  });
+
+  testWidgets('Visual & A11y Gate: Boas-vindas', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_welcome',
+      builder: () => const WelcomeScreen(),
+    );
+  });
+
+  testWidgets('Visual & A11y Gate: Login e Cadastro', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_auth',
+      builder: () => const AuthScreen(),
+    );
+  });
+
+  testWidgets('Visual & A11y Gate: Início do Cidadão', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_home',
+      builder: () => const HomeScreen(),
+    );
+  });
+
+  testWidgets('Visual & A11y Gate: Assistente de Registro', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_report',
+      builder: () => const ReportOccurrenceScreen(),
+    );
+  });
+
+  testWidgets('Visual & A11y Gate: Mapa Público', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_map',
+      builder: () => const PublicMapScreen(),
+    );
+  });
+
+  testWidgets('Visual & A11y Gate: Detalhe da Ocorrência', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_detail',
+      builder: () => const OccurrenceDetailScreen(occurrenceId: 'occ-1'),
+    );
+  });
+}

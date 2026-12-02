@@ -1,0 +1,40 @@
+name: Deploy ZelaCidade Cidadão (Web) para Vercel
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Instalar dependências
+        working-directory: 01_APLICATIVO_CIDADAO
+        run: flutter pub get
+
+      - name: Compilar versão Web (Release)
+        working-directory: 01_APLICATIVO_CIDADAO
+        run: flutter build web --release
+
+      - name: Instalar Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Publicar na Vercel
+        working-directory: 01_APLICATIVO_CIDADAO/build/web
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: vercel --prod --yes --token=${{ secrets.VERCEL_TOKEN }}

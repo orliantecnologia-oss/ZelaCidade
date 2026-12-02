@@ -1,0 +1,14 @@
+# Build artifacts & local signing secrets
+*.jks
+*.keystore
+**/android/key.properties
+**/.env
+supabase/config.*.json
+
+# Flutter generated directories
+**/.dart_tool/
+**/build/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/test/failures/
+**/.visual_review/

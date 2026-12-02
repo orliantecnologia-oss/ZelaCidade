@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ZelaCidade — Plataforma de Participação Cidadã e Gestão de Ocorrências Urbanas em Itaperuna-RJ.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ZelaCidade • Participação Cidadã">
+  <meta property="og:description" content="Comunique problemas urbanos, acompanhe protocolos e consulte o mapa público da cidade.">
+  <meta property="og:image" content="https://zelacidade.com.br/icons/Icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="ZelaCidade • Participação Cidadã">
+  <meta name="twitter:image" content="https://zelacidade.com.br/icons/Icon-512.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ZelaCidade">
+  <meta name="theme-color" content="#F4F7FC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B0F17" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <title>ZelaCidade • Participação Cidadã</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <style>
+    :root {
+      --zc-bg: #F4F7FC;
+      --zc-surface: rgba(255, 255, 255, 0.94);
+      --zc-surface-border: rgba(13, 71, 161, 0.10);
+      --zc-surface-shadow: 0 22px 48px -14px rgba(13, 71, 161, 0.20), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+      --zc-primary: #0D47A1;
+      --zc-primary-mid: #2563EB;
+      --zc-accent: #FFC107;
+      --zc-text: #0F172A;
+      --zc-text-muted: #475569;
+      --zc-pill-bg: rgba(13, 71, 161, 0.08);
+      --zc-pill-border: rgba(13, 71, 161, 0.16);
+      --zc-track: rgba(15, 23, 42, 0.08);
+      --zc-grid: rgba(13, 71, 161, 0.085);
+      --zc-aura-a: rgba(13, 71, 161, 0.11);
+      --zc-aura-b: rgba(255, 193, 7, 0.12);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --zc-bg: #0B0F17;
+        --zc-surface: rgba(19, 26, 42, 0.92);
+        --zc-surface-border: rgba(96, 165, 250, 0.22);
+        --zc-surface-shadow: 0 24px 52px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
+        --zc-primary: #60A5FA;
+        --zc-primary-mid: #93C5FD;
+        --zc-accent: #FBBF24;
+        --zc-text: #F8FAFC;
+        --zc-text-muted: #CBD5E1;
+        --zc-pill-bg: rgba(96, 165, 250, 0.14);
+        --zc-pill-border: rgba(96, 165, 250, 0.28);
+        --zc-track: rgba(255, 255, 255, 0.10);
+        --zc-grid: rgba(96, 165, 250, 0.10);
+        --zc-aura-a: rgba(37, 99, 235, 0.18);
+        --zc-aura-b: rgba(251, 191, 36, 0.08);
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--zc-bg);
+      color: var(--zc-text);
+      font-family: 'Montserrat', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #zela-loading {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 22% 18%, var(--zc-aura-a) 0%, transparent 48%),
+        radial-gradient(circle at 82% 84%, var(--zc-aura-b) 0%, transparent 46%),
+        var(--zc-bg);
+      opacity: 1;
+      transform: scale(1);
+      transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+                  filter 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #zela-loading.is-leaving {
+      opacity: 0;
+      transform: scale(1.03);
+      filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .zc-grid-bg {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(circle, var(--zc-grid) 1.1px, transparent 1.1px);
+      background-size: 24px 24px;
+      mask-image: radial-gradient(ellipse 70% 58% at 50% 46%, #000 18%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 70% 58% at 50% 46%, #000 18%, transparent 100%);
+      pointer-events: none;
+    }
+
+    .zc-horizon-waves {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 112px;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(18px);
+      animation: zc-fade-up 680ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+    }
+
+    .zc-stage {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px;
+      text-align: center;
+      max-width: 360px;
+      width: 100%;
+    }
+
+    .zc-emblem-wrap {
+      position: relative;
+      width: 132px;
+      height: 132px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+
+    .zc-radar-ring {
+      position: absolute;
+      width: 96px;
+      height: 96px;
+      border-radius: 30px;
+      border: 1.5px solid var(--zc-primary);
+      opacity: 0;
+      animation: zc-radar 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      pointer-events: none;
+    }
+
+    .zc-radar-ring.is-delayed {
+      animation-delay: 1.4s;
+    }
+
+    .zc-medallion {
+      position: relative;
+      width: 92px;
+      height: 92px;
+      border-radius: 26px;
+      background: var(--zc-surface);
+      border: 1px solid var(--zc-surface-border);
+      box-shadow: var(--zc-surface-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      opacity: 0;
+      transform: scale(0.86) translateY(8px);
+      animation: zc-medallion-in 620ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
+    }
+
+    .zc-medallion::after {
+      content: "";
+      position: absolute;
+      inset: -20% -60%;
+      background: linear-gradient(
+        112deg,
+        transparent 38%,
+        rgba(255, 255, 255, 0.45) 50%,
+        transparent 62%
+      );
+      transform: translateX(-100%);
+      animation: zc-sheen 2.8s cubic-bezier(0.4, 0, 0.2, 1) 500ms infinite;
+      pointer-events: none;
+    }
+
+    .zc-svg-pin {
+      stroke-dasharray: 165;
+      stroke-dashoffset: 165;
+      animation: zc-draw 720ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+    }
+
+    .zc-svg-tower {
+      transform-box: fill-box;
+      transform-origin: center bottom;
+      transform: scaleY(0);
+      animation: zc-tower-rise 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .zc-t1 { animation-delay: 260ms; }
+    .zc-t2 { animation-delay: 320ms; }
+    .zc-t3 { animation-delay: 380ms; }
+    .zc-t4 { animation-delay: 440ms; }
+
+    .zc-svg-wave-a {
+      stroke-dasharray: 82;
+      stroke-dashoffset: 82;
+      animation: zc-draw 560ms cubic-bezier(0.22, 1, 0.36, 1) 360ms forwards;
+    }
+
+    .zc-svg-wave-b {
+      stroke-dasharray: 82;
+      stroke-dashoffset: 82;
+      animation: zc-draw 560ms cubic-bezier(0.22, 1, 0.36, 1) 450ms forwards;
+    }
+
+    .zc-brand-title {
+      margin: 0;
+      font-size: 27px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      color: var(--zc-text);
+      opacity: 0;
+      transform: translateY(10px);
+      animation: zc-fade-up 520ms cubic-bezier(0.22, 1, 0.36, 1) 160ms forwards;
+    }
+
+    .zc-brand-title span {
+      color: var(--zc-primary);
+    }
+
+    .zc-city-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--zc-pill-bg);
+      border: 1px solid var(--zc-pill-border);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      color: var(--zc-primary);
+      opacity: 0;
+      transform: translateY(10px);
+      animation: zc-fade-up 520ms cubic-bezier(0.22, 1, 0.36, 1) 240ms forwards;
+    }
+
+    .zc-live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--zc-accent);
+      box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.25);
+      animation: zc-dot-pulse 1.8s ease-in-out infinite;
+    }
+
+    .zc-progress-wrap {
+      width: 224px;
+      margin-top: 26px;
+      opacity: 0;
+      transform: translateY(10px);
+      animation: zc-fade-up 520ms cubic-bezier(0.22, 1, 0.36, 1) 320ms forwards;
+    }
+
+    .zc-track {
+      position: relative;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--zc-track);
+      overflow: hidden;
+    }
+
+    .zc-fill {
+      position: relative;
+      height: 100%;
+      width: 14%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--zc-primary) 0%, var(--zc-primary-mid) 72%, var(--zc-accent) 100%);
+      transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+
+    .zc-fill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+      transform: translateX(-100%);
+      animation: zc-beam 1.35s ease-in-out infinite;
+    }
+
+    .zc-status-text {
+      margin-top: 12px;
+      min-height: 18px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--zc-text-muted);
+      letter-spacing: 0.01em;
+      transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    .zc-status-text.is-swapping {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+
+    @keyframes zc-medallion-in {
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    @keyframes zc-fade-up {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes zc-radar {
+      0% { opacity: 0.36; transform: scale(0.92); }
+      100% { opacity: 0; transform: scale(1.56); }
+    }
+
+    @keyframes zc-draw {
+      to { stroke-dashoffset: 0; }
+    }
+
+    @keyframes zc-tower-rise {
+      to { transform: scaleY(1); }
+    }
+
+    @keyframes zc-sheen {
+      0% { transform: translateX(-120%); }
+      45%, 100% { transform: translateX(120%); }
+    }
+
+    @keyframes zc-beam {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(220%); }
+    }
+
+    @keyframes zc-dot-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.7; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #zela-loading,
+      .zc-medallion,
+      .zc-brand-title,
+      .zc-city-pill,
+      .zc-progress-wrap,
+      .zc-horizon-waves,
+      .zc-svg-pin,
+      .zc-svg-tower,
+      .zc-svg-wave-a,
+      .zc-svg-wave-b {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+        stroke-dashoffset: 0 !important;
+        transition: opacity 120ms linear !important;
+      }
+      .zc-radar-ring,
+      .zc-medallion::after,
+      .zc-fill::after,
+      .zc-live-dot {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="zela-loading" role="status" aria-live="polite" aria-label="Carregando ZelaCidade">
+    <div class="zc-grid-bg" aria-hidden="true"></div>
+
+    <div class="zc-stage">
+      <div class="zc-emblem-wrap" aria-hidden="true">
+        <div class="zc-radar-ring"></div>
+        <div class="zc-radar-ring is-delayed"></div>
+        <div class="zc-medallion">
+          <svg width="56" height="56" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path class="zc-svg-pin"
+              d="M40 57.6C27.2 44.8 18 36.2 18 27.6C18 15.4 27.85 6 40 6C52.15 6 62 15.4 62 27.6C62 36.2 52.8 44.8 40 57.6Z"
+              stroke="var(--zc-primary)" stroke-width="5.2" stroke-linejoin="round" fill="none"/>
+            <rect class="zc-svg-tower zc-t1" x="25.5" y="29" width="6.2" height="14" rx="1.4" fill="var(--zc-primary)"/>
+            <rect class="zc-svg-tower zc-t2" x="33.2" y="23" width="5.8" height="20" rx="1.4" fill="var(--zc-primary)"/>
+            <rect class="zc-svg-tower zc-t3" x="40.6" y="18.2" width="6.2" height="24.8" rx="1.4" fill="var(--zc-primary)"/>
+            <rect class="zc-svg-tower zc-t3" x="42.9" y="13.8" width="1.6" height="5" rx="0.8" fill="var(--zc-primary)"/>
+            <rect class="zc-svg-tower zc-t4" x="48.2" y="26.5" width="6.2" height="16.5" rx="1.4" fill="var(--zc-primary)"/>
+            <path class="zc-svg-wave-a"
+              d="M8 64.5C25 54 54 55 72 63"
+              stroke="var(--zc-primary)" stroke-width="5" stroke-linecap="round"/>
+            <path class="zc-svg-wave-b"
+              d="M11 72.5C27 62.5 55 63.5 70 71"
+              stroke="var(--zc-accent)" stroke-width="4.6" stroke-linecap="round"/>
+          </svg>
+        </div>
+      </div>
+
+      <h1 class="zc-brand-title"><span>Zela</span>Cidade</h1>
+      <div class="zc-city-pill">
+        <span class="zc-live-dot" aria-hidden="true"></span>
+        <span>ITAPERUNA • RJ</span>
+      </div>
+
+      <div class="zc-progress-wrap">
+        <div class="zc-track">
+          <div id="zc-progress-fill" class="zc-fill"></div>
+        </div>
+        <div id="zc-status-text" class="zc-status-text">Conectando você a Itaperuna...</div>
+      </div>
+    </div>
+
+    <svg class="zc-horizon-waves" viewBox="0 0 1440 112" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0,112 L0,54 Q180,96 420,76 L0,112 Z" fill="var(--zc-accent)" opacity="0.22"/>
+      <path d="M1440,112 L1440,36 Q1160,92 860,84 L1440,112 Z" fill="var(--zc-primary)" opacity="0.16"/>
+    </svg>
+  </div>
+
+  <script>
+    (function () {
+      var fill = document.getElementById('zc-progress-fill');
+      var statusEl = document.getElementById('zc-status-text');
+      var loader = document.getElementById('zela-loading');
+      var done = false;
+      var progress = 14;
+      var stages = [
+        { p: 38, text: 'Preparando mapa e solicitações...' },
+        { p: 68, text: 'Sincronizando canais da cidade...' },
+        { p: 88, text: 'Finalizando abertura visual...' }
+      ];
+      var stageIdx = 0;
+
+      function setStatus(msg) {
+        if (!statusEl || statusEl.textContent === msg) return;
+        statusEl.classList.add('is-swapping');
+        setTimeout(function () {
+          if (statusEl && !done) {
+            statusEl.textContent = msg;
+            statusEl.classList.remove('is-swapping');
+          }
+        }, 180);
+      }
+
+      var tickTimer = setInterval(function () {
+        if (done) return;
+        var cap = 92;
+        if (progress < cap) {
+          var step = Math.max(0.6, (cap - progress) * 0.085);
+          progress = Math.min(cap, progress + step);
+          if (fill) fill.style.width = progress.toFixed(1) + '%';
+          if (stageIdx < stages.length && progress >= stages[stageIdx].p) {
+            setStatus(stages[stageIdx].text);
+            stageIdx++;
+          }
+        }
+      }, 160);
+
+      window.addEventListener('flutter-first-frame', function () {
+        if (done) return;
+        done = true;
+        clearInterval(tickTimer);
+        if (fill) fill.style.width = '100%';
+        if (statusEl) {
+          statusEl.classList.remove('is-swapping');
+          statusEl.textContent = 'Pronto!';
+        }
+        setTimeout(function () {
+          if (!loader) return;
+          loader.classList.add('is-leaving');
+          setTimeout(function () {
+            if (loader && loader.parentNode) loader.parentNode.removeChild(loader);
+          }, 380);
+        }, 90);
+      });
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
