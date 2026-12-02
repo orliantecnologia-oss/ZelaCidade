@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:zela_core/zela_core.dart';
 
+import 'package:zela_cidadao/core/router/citizen_router.dart';
 import 'package:zela_cidadao/features/auth/presentation/auth_screen.dart';
 import 'package:zela_cidadao/features/home/presentation/home_screen.dart';
 import 'package:zela_cidadao/features/notifications/presentation/announcements_screen.dart';
@@ -232,5 +233,65 @@ void main() {
       captureGoldens: false,
       builder: () => const HelpAndLegalScreen(initialTab: 0),
     );
+  });
+
+  testWidgets('Layout Gate: CitizenShell barra inferior ancorada no rodapé',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final router = container.read(citizenRouterProvider);
+    router.go('/home');
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            padding: EdgeInsets.only(top: 47, bottom: 34),
+          ),
+          child: MaterialApp.router(
+            theme: AppTheme.light,
+            routerConfig: router,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+
+    // Garante que está em modo mobile (sem NavigationRail) e barra no rodapé
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.text('Comunicar problema'), findsOneWidget);
+    final ctaTop = tester.getTopLeft(find.text('Comunicar problema')).dy;
+    final navTop = tester.getTopLeft(find.text('Início')).dy;
+    expect(ctaTop, lessThan(500));
+    expect(navTop, greaterThan(720));
+
+    // Também valida com escala 2.0x sem estourar a barra para o meio da tela
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(2.0),
+            padding: EdgeInsets.only(top: 47, bottom: 34),
+          ),
+          child: MaterialApp.router(
+            theme: AppTheme.light,
+            routerConfig: router,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    final navTopScaled = tester.getTopLeft(find.text('Início')).dy;
+    expect(navTopScaled, greaterThan(680));
   });
 }

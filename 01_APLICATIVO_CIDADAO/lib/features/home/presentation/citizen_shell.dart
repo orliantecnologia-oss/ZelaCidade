@@ -194,56 +194,63 @@ class _ModernCitizenBottomBar extends StatelessWidget {
         top: false,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 68),
-          child: Row(
-            children: [
-              _BottomNavSlot(
-                icon: LucideIcons.home,
-                label: 'Início',
-                selected: currentIndex == 0,
-                onTap: () => onSelect(0),
-              ),
-              _BottomNavSlot(
-                icon: LucideIcons.mapPin,
-                label: 'Mapa',
-                selected: currentIndex == 1,
-                onTap: () => onSelect(1),
-              ),
-              Expanded(
-                child: Center(
-                  child: Tooltip(
-                    message: 'Comunicar problema urbano',
-                    excludeFromSemantics: true,
-                    child: Semantics(
-                      button: true,
-                      label: 'Nova solicitação. Comunicar problema urbano.',
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: InkWell(
-                          onTap: onAddTap,
-                          borderRadius: BorderRadius.circular(28),
-                          focusColor: primary.withValues(alpha: 0.20),
-                          child: Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: tokens.surfaceElevated,
-                                width: 3,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: primary.withValues(alpha: 0.34),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _BottomNavSlot(
+                  icon: LucideIcons.home,
+                  label: 'Início',
+                  selected: currentIndex == 0,
+                  onTap: () => onSelect(0),
+                ),
+                _BottomNavSlot(
+                  icon: LucideIcons.mapPin,
+                  label: 'Mapa',
+                  selected: currentIndex == 1,
+                  onTap: () => onSelect(1),
+                ),
+                Expanded(
+                  child: Center(
+                    heightFactor: 1.0,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Tooltip(
+                        message: 'Comunicar problema urbano',
+                        excludeFromSemantics: true,
+                        child: Semantics(
+                          button: true,
+                          label: 'Nova solicitação. Comunicar problema urbano.',
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              onTap: onAddTap,
+                              borderRadius: BorderRadius.circular(28),
+                              focusColor: primary.withValues(alpha: 0.20),
+                              child: Container(
+                                width: 56,
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: primary,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: tokens.surfaceElevated,
+                                    width: 3,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: primary.withValues(alpha: 0.34),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: Icon(
-                              LucideIcons.plus,
-                              size: 26,
-                              color: onPrimary,
+                                child: Icon(
+                                  LucideIcons.plus,
+                                  size: 26,
+                                  color: onPrimary,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -251,22 +258,22 @@ class _ModernCitizenBottomBar extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-              _BottomNavSlot(
-                icon: LucideIcons.bell,
-                label: 'Notificações',
-                selected: currentIndex == 2,
-                showBadge: unreadCount > 0,
-                badgeCount: unreadCount,
-                onTap: () => onSelect(2),
-              ),
-              _BottomNavSlot(
-                icon: LucideIcons.user,
-                label: 'Perfil',
-                selected: currentIndex == 3,
-                onTap: () => onSelect(3),
-              ),
-            ],
+                _BottomNavSlot(
+                  icon: LucideIcons.bell,
+                  label: 'Notificações',
+                  selected: currentIndex == 2,
+                  showBadge: unreadCount > 0,
+                  badgeCount: unreadCount,
+                  onTap: () => onSelect(2),
+                ),
+                _BottomNavSlot(
+                  icon: LucideIcons.user,
+                  label: 'Perfil',
+                  selected: currentIndex == 3,
+                  onTap: () => onSelect(3),
+                ),
+              ],
+            ),
           ),
         ),
       ),
