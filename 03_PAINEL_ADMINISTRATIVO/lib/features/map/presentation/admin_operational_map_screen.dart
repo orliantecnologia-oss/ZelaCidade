@@ -20,7 +20,135 @@ class _AdminOperationalMapScreenState
     extends ConsumerState<AdminOperationalMapScreen> {
   String? _categoryId;
   bool _onlyOpen = true;
+  bool _showDensityHeatmap = false;
   Occurrence? _selected;
+
+  Future<void> _openQuickWorkOrderDialog(
+    BuildContext context,
+    Occurrence occ,
+  ) async {
+    final departments =
+        ref.read(departmentsProvider).asData?.value ?? ItaperunaSeed.departments;
+    final teams = ref.read(teamsProvider).asData?.value ?? ItaperunaSeed.teams;
+    var deptId = occ.departmentId ?? departments.first.id;
+    final deptTeams = teams.where((t) => t.departmentId == deptId).toList();
+    var teamId =
+        deptTeams.isNotEmpty ? deptTeams.first.id : teams.first.id;
+    var priority = occ.priority;
+    final titleCtrl = TextEditingController(text: occ.title);
+    final instructionsCtrl = TextEditingController(
+      text: 'Atendimento despachado diretamente pelo Mapa Operacional.',
+    );
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: Text('Emitir OS • ${occ.protocol}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Título da OS'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: deptId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Secretaria'),
+                items: [
+                  for (final d in departments)
+                    DropdownMenuItem(
+                      value: d.id,
+                      child: Text('${d.acronym} • ${d.name}'),
+                    ),
+                ],
+                onChanged: (v) {
+                  if (v == null) return;
+                  final matching =
+                      teams.where((t) => t.departmentId == v).toList();
+                  setDialogState(() {
+                    deptId = v;
+                    if (matching.isNotEmpty) teamId = matching.first.id;
+                  });
+                },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: teamId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Equipe'),
+                items: [
+                  for (final t in teams)
+                    DropdownMenuItem(value: t.id, child: Text(t.name)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => teamId = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<OccurrencePriority>(
+                initialValue: priority,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Prioridade'),
+                items: [
+                  for (final p in OccurrencePriority.values)
+                    DropdownMenuItem(value: p, child: Text(p.label)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => priority = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: instructionsCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Instruções'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dCtx).pop(true),
+              child: const Text('Despachar OS'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final woTitle = titleCtrl.text.trim();
+    final woInstr = instructionsCtrl.text.trim();
+    titleCtrl.dispose();
+    instructionsCtrl.dispose();
+    if (ok != true || !mounted) return;
+
+    final res = await ref.read(zelaRepositoryProvider).createWorkOrder(
+          occurrenceId: occ.id,
+          departmentId: deptId,
+          teamId: teamId,
+          title: woTitle.isEmpty ? occ.title : woTitle,
+          instructions: woInstr,
+          priority: priority,
+          scheduledFor: DateTime.now().add(const Duration(hours: 2)),
+        );
+    if (!mounted) return;
+    if (res is AppSuccess<WorkOrder>) {
+      ref.read(dataRevisionProvider.notifier).bump();
+      ScaffoldMessenger.of(this.context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Ordem de serviço ${res.value.osNumber} despachada para ${occ.protocol}.',
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,11 +206,22 @@ class _AdminOperationalMapScreenState
                           ),
                         ),
                         FilterChip(
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
                           label: const Text('Somente em aberto'),
                           selected: _onlyOpen,
                           onSelected: (v) {
                             HapticFeedback.selectionClick();
                             setState(() => _onlyOpen = v);
+                          },
+                        ),
+                        FilterChip(
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          avatar: const Icon(LucideIcons.flame, size: 15),
+                          label: const Text('Densidade por bairro'),
+                          selected: _showDensityHeatmap,
+                          onSelected: (v) {
+                            HapticFeedback.selectionClick();
+                            setState(() => _showDensityHeatmap = v);
                           },
                         ),
                       ],
@@ -268,14 +407,65 @@ class _AdminOperationalMapScreenState
               style: Theme.of(context).textTheme.labelSmall?.tabular,
             ),
             const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: () =>
-                  context.push('/occurrences/${selectedOcc.id}'),
-              icon: const Icon(LucideIcons.search, size: 16),
-              label: const Text('Abrir triagem e OS'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: () =>
+                      context.push('/occurrences/${selectedOcc.id}'),
+                  icon: const Icon(LucideIcons.search, size: 16),
+                  label: const Text('Abrir triagem'),
+                ),
+                if (!selectedOcc.status.isTerminal)
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _openQuickWorkOrderDialog(context, selectedOcc),
+                    icon: const Icon(LucideIcons.wrench, size: 16),
+                    label: const Text('Emitir OS aqui'),
+                  ),
+              ],
             ),
           ],
         ),
+      );
+    }
+
+    if (_showDensityHeatmap) {
+      final neighborhoods =
+          ref.read(neighborhoodsProvider).asData?.value ??
+              ItaperunaSeed.neighborhoods;
+      final counts = <String, int>{};
+      for (final occ in visible) {
+        counts[occ.neighborhoodId] = (counts[occ.neighborhoodId] ?? 0) + 1;
+      }
+      final ranked = counts.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final maxVal = ranked.isEmpty ? 1.0 : ranked.first.value.toDouble();
+
+      return ZelaHorizontalComparisonChart(
+        title: 'Densidade operacional por bairro',
+        subtitle:
+            'Concentração de demandas no recorte atual para priorização de equipes',
+        items: [
+          for (final entry in ranked.take(6))
+            ComparisonBarItem(
+              id: entry.key,
+              label: neighborhoods
+                  .firstWhere(
+                    (n) => n.id == entry.key,
+                    orElse: () => neighborhoods.first,
+                  )
+                  .name,
+              sublabel: 'Recorte filtrado no mapa',
+              primaryValue: entry.value.toDouble(),
+              maxValue: maxVal,
+              trailingLabel: '${entry.value} ponto(s)',
+              color: entry.value >= (maxVal * 0.75)
+                  ? tokens.danger
+                  : primary,
+            ),
+        ],
       );
     }
 

@@ -22,6 +22,7 @@ class _WorkOrdersControlScreenState
     extends ConsumerState<WorkOrdersControlScreen> {
   final _searchCtrl = TextEditingController();
   _WoFilter _filter = _WoFilter.all;
+  bool _kanbanMode = false;
 
   @override
   void dispose() {
@@ -270,6 +271,19 @@ class _WorkOrdersControlScreenState
                       subtitle:
                           'Acompanhe deslocamento, impedimentos, materiais e valide evidências antes da conclusão ao cidadão.',
                       actions: [
+                        FilterChip(
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          avatar: Icon(
+                            _kanbanMode ? LucideIcons.list : LucideIcons.layoutGrid,
+                            size: 15,
+                          ),
+                          label: Text(_kanbanMode ? 'Modo Lista' : 'Modo Kanban'),
+                          selected: _kanbanMode,
+                          onSelected: (v) {
+                            HapticFeedback.selectionClick();
+                            setState(() => _kanbanMode = v);
+                          },
+                        ),
                         FilledButton.icon(
                           onPressed: () => _openCreateDialog(context, ref),
                           icon: const Icon(LucideIcons.plus, size: 17),
@@ -426,12 +440,36 @@ class _WorkOrdersControlScreenState
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '${AppFormatters.integer(filtered.length)} ordem(ns) de serviço',
-                      style: Theme.of(context).textTheme.titleSmall?.tabular,
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Text(
+                        '${AppFormatters.integer(filtered.length)} ordem(ns) de serviço',
+                        style: Theme.of(context).textTheme.titleSmall?.tabular,
+                      ),
                     ),
                     const SizedBox(height: 10),
-                    for (final wo in filtered) ...[
+                    if (_kanbanMode)
+                      _WoKanbanBoard(
+                        orders: filtered,
+                        teams: teams,
+                        onOpenOccurrence: (wo) =>
+                            context.push('/occurrences/${wo.occurrenceId}'),
+                        onValidate: (wo) async {
+                          await ref
+                              .read(zelaRepositoryProvider)
+                              .updateWorkOrderStatus(
+                                workOrderId: wo.id,
+                                newStatus: WorkOrderStatus.validated,
+                                notes: 'Evidências aprovadas pela gestão.',
+                              );
+                          if (!context.mounted) return;
+                          await HapticFeedback.mediumImpact();
+                          ref.read(dataRevisionProvider.notifier).bump();
+                        },
+                      )
+                    else
+                      for (final wo in filtered) ...[
                       Builder(
                         builder: (context) {
                           final team = teams.cast<OperationalTeam?>().firstWhere(
@@ -522,6 +560,9 @@ class _WorkOrdersControlScreenState
                                       FilledButton.icon(
                                         style: FilledButton.styleFrom(
                                           backgroundColor: tokens.success,
+                                          foregroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .onSecondary,
                                         ),
                                         onPressed: () async {
                                           await ref
@@ -587,6 +628,210 @@ class _WorkOrdersControlScreenState
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _WoKanbanBoard extends StatelessWidget {
+  const _WoKanbanBoard({
+    required this.orders,
+    required this.teams,
+    required this.onOpenOccurrence,
+    required this.onValidate,
+  });
+
+  final List<WorkOrder> orders;
+  final List<OperationalTeam> teams;
+  final ValueChanged<WorkOrder> onOpenOccurrence;
+  final Future<void> Function(WorkOrder) onValidate;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final primary = Theme.of(context).colorScheme.primary;
+    final columns = [
+      (
+        title: 'Atribuídas / Agendadas',
+        color: primary,
+        items: orders
+            .where(
+              (w) =>
+                  w.status == WorkOrderStatus.open ||
+                  w.status == WorkOrderStatus.awaitingAssignment ||
+                  w.status == WorkOrderStatus.assigned ||
+                  w.status == WorkOrderStatus.scheduled,
+            )
+            .toList(),
+      ),
+      (
+        title: 'Em Campo / Pausadas',
+        color: tokens.info,
+        items: orders
+            .where(
+              (w) =>
+                  w.status == WorkOrderStatus.inTransit ||
+                  w.status == WorkOrderStatus.inExecution ||
+                  w.status == WorkOrderStatus.paused,
+            )
+            .toList(),
+      ),
+      (
+        title: 'Aguardando Validação',
+        color: tokens.warning,
+        items: orders
+            .where(
+              (w) =>
+                  w.status == WorkOrderStatus.completedByTeam ||
+                  w.status == WorkOrderStatus.awaitingValidation,
+            )
+            .toList(),
+      ),
+      (
+        title: 'Concluídas / Impedidas',
+        color: tokens.success,
+        items: orders
+            .where(
+              (w) =>
+                  w.status == WorkOrderStatus.validated ||
+                  w.status == WorkOrderStatus.impeded ||
+                  w.status == WorkOrderStatus.cancelled,
+            )
+            .toList(),
+      ),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < columns.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            SizedBox(
+              width: 310,
+              child: AppCard(
+                backgroundColor: tokens.surfaceMuted,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: columns[i].color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              columns[i].title,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${columns[i].items.length}',
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.tabular,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (columns[i].items.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Text(
+                          'Nenhuma OS nesta coluna',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      )
+                    else
+                      for (final wo in columns[i].items) ...[
+                        Builder(
+                          builder: (context) {
+                            final team = teams.cast<OperationalTeam?>().firstWhere(
+                                  (t) => t?.id == wo.teamId,
+                                  orElse: () => null,
+                                );
+                            final canValidate =
+                                wo.status == WorkOrderStatus.awaitingValidation ||
+                                    wo.status == WorkOrderStatus.completedByTeam;
+                            return AppCard(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      Text(
+                                        wo.osNumber,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.tabular,
+                                      ),
+                                      PriorityBadge(priority: wo.priority),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    wo.title,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${team?.name ?? wo.teamId} • ${wo.neighborhoodName}',
+                                    style:
+                                        Theme.of(context).textTheme.labelSmall,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      OutlinedButton(
+                                        onPressed: () => onOpenOccurrence(wo),
+                                        child: const Text('Ocorrência'),
+                                      ),
+                                      if (canValidate)
+                                        FilledButton(
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: tokens.success,
+                                            foregroundColor: Theme.of(context)
+                                                .colorScheme
+                                                .onSecondary,
+                                          ),
+                                          onPressed: () => onValidate(wo),
+                                          child: const Text('Validar'),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

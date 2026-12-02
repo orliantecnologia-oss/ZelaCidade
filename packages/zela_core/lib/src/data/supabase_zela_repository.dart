@@ -897,6 +897,162 @@ class SupabaseZelaRepository implements ZelaRepository {
   Future<AppResult<int>> syncPendingQueue() => _offlineCache.syncPendingQueue();
 
   @override
+  String? get preferredNeighborhoodId => _offlineCache.preferredNeighborhoodId;
+
+  @override
+  Future<void> setPreferredNeighborhood(String? neighborhoodId) =>
+      _offlineCache.setPreferredNeighborhood(neighborhoodId);
+
+  @override
+  Set<String> get followedOccurrenceIds => _offlineCache.followedOccurrenceIds;
+
+  @override
+  Future<AppResult<bool>> toggleFollowOccurrence(String occurrenceId) =>
+      _offlineCache.toggleFollowOccurrence(occurrenceId);
+
+  @override
+  Future<AppResult<int>> bulkTriageOccurrences({
+    required List<String> occurrenceIds,
+    required OccurrenceStatus newStatus,
+    required OccurrencePriority priority,
+    required String? departmentId,
+    required String reason,
+  }) async {
+    var updated = 0;
+    for (final id in occurrenceIds) {
+      final res = await triageOccurrence(
+        occurrenceId: id,
+        newStatus: newStatus,
+        priority: priority,
+        departmentId: departmentId,
+        categoryId: null,
+        reason: reason,
+        publicNote: reason,
+      );
+      if (res is AppSuccess<void>) updated++;
+    }
+    return AppSuccess(updated);
+  }
+
+  @override
+  Future<AppResult<OccurrenceCategory>> upsertCategory({
+    String? id,
+    required String name,
+    required String description,
+    required String defaultDepartmentId,
+    required OccurrencePriority defaultPriority,
+    required int triageSlaHours,
+    required bool isActive,
+  }) async {
+    final muni = await getActiveMunicipality();
+    if (id != null) {
+      await _client.from('categories').update({
+        'name': name.trim(),
+        'description': description.trim(),
+        'default_department_id': defaultDepartmentId,
+        'default_priority': defaultPriority.wireName,
+        'triage_sla_hours': triageSlaHours,
+        'is_active': isActive,
+      }).eq('id', id);
+      return _offlineCache.upsertCategory(
+        id: id,
+        name: name,
+        description: description,
+        defaultDepartmentId: defaultDepartmentId,
+        defaultPriority: defaultPriority,
+        triageSlaHours: triageSlaHours,
+        isActive: isActive,
+      );
+    }
+    final slug = name
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    await _client.from('categories').insert({
+      'municipality_id': muni.id,
+      'slug': slug.isEmpty ? 'categoria' : slug,
+      'name': name.trim(),
+      'description': description.trim(),
+      'default_department_id': defaultDepartmentId,
+      'default_priority': defaultPriority.wireName,
+      'triage_sla_hours': triageSlaHours,
+      'is_active': isActive,
+    });
+    return _offlineCache.upsertCategory(
+      name: name,
+      description: description,
+      defaultDepartmentId: defaultDepartmentId,
+      defaultPriority: defaultPriority,
+      triageSlaHours: triageSlaHours,
+      isActive: isActive,
+    );
+  }
+
+  @override
+  Future<AppResult<OperationalTeam>> upsertTeam({
+    String? id,
+    required String name,
+    required String departmentId,
+    required String leaderName,
+    required String serviceArea,
+    required int memberCount,
+    required bool isActive,
+  }) async {
+    final muni = await getActiveMunicipality();
+    if (id != null) {
+      await _client.from('teams').update({
+        'name': name.trim(),
+        'department_id': departmentId,
+        'service_area': serviceArea.trim(),
+        'is_active': isActive,
+      }).eq('id', id);
+      return _offlineCache.upsertTeam(
+        id: id,
+        name: name,
+        departmentId: departmentId,
+        leaderName: leaderName,
+        serviceArea: serviceArea,
+        memberCount: memberCount,
+        isActive: isActive,
+      );
+    }
+    await _client.from('teams').insert({
+      'municipality_id': muni.id,
+      'department_id': departmentId,
+      'name': name.trim(),
+      'service_area': serviceArea.trim(),
+      'is_active': isActive,
+    });
+    return _offlineCache.upsertTeam(
+      name: name,
+      departmentId: departmentId,
+      leaderName: leaderName,
+      serviceArea: serviceArea,
+      memberCount: memberCount,
+      isActive: isActive,
+    );
+  }
+
+  @override
+  Future<AppResult<void>> toggleAnnouncementPin(String announcementId) async {
+    final rows = await _client
+        .from('announcements')
+        .select('is_pinned')
+        .eq('id', announcementId)
+        .limit(1);
+    final list = rows as List<dynamic>;
+    if (list.isNotEmpty) {
+      final current = (list.first as Map<String, dynamic>)['is_pinned'] as bool? ?? false;
+      await _client
+          .from('announcements')
+          .update({'is_pinned': !current})
+          .eq('id', announcementId);
+    }
+    return const AppSuccess(null);
+  }
+
+  @override
   Future<DashboardMetrics> getDashboardMetrics(String municipalityId) =>
       _offlineCache.getDashboardMetrics(municipalityId);
 }

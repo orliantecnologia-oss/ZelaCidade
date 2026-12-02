@@ -73,6 +73,271 @@ class _CatalogAndConfigScreenState
     }
   }
 
+  Future<void> _openCategoryDialog(
+    List<Department> departments, {
+    OccurrenceCategory? existing,
+  }) async {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final descCtrl = TextEditingController(text: existing?.description ?? '');
+    final slaCtrl = TextEditingController(
+      text: '${existing?.triageSlaHours ?? 24}',
+    );
+    var deptId = existing?.defaultDepartmentId ?? departments.first.id;
+    if (!departments.any((d) => d.id == deptId) && departments.isNotEmpty) {
+      deptId = departments.first.id;
+    }
+    var priority = existing?.defaultPriority ?? OccurrencePriority.medium;
+    var active = existing?.isActive ?? true;
+    String? errorText;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            existing == null
+                ? 'Nova categoria urbana'
+                : 'Editar ${existing.name}',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Nome da categoria',
+                  errorText: errorText,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: descCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Descrição'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: deptId,
+                isExpanded: true,
+                decoration:
+                    const InputDecoration(labelText: 'Secretaria padrão'),
+                items: [
+                  for (final d in departments)
+                    DropdownMenuItem(
+                      value: d.id,
+                      child: Text('${d.acronym} • ${d.name}'),
+                    ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => deptId = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<OccurrencePriority>(
+                initialValue: priority,
+                isExpanded: true,
+                decoration:
+                    const InputDecoration(labelText: 'Prioridade padrão'),
+                items: [
+                  for (final p in OccurrencePriority.values)
+                    DropdownMenuItem(value: p, child: Text(p.label)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => priority = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: slaCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'SLA de triagem (horas)',
+                ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Categoria ativa para cidadãos'),
+                value: active,
+                onChanged: (v) => setDialogState(() => active = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (nameCtrl.text.trim().length < 3) {
+                  setDialogState(
+                    () => errorText = 'Informe um nome com ao menos 3 letras.',
+                  );
+                  return;
+                }
+                Navigator.of(dCtx).pop(true);
+              },
+              child: const Text('Salvar categoria'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final catName = nameCtrl.text.trim();
+    final catDesc = descCtrl.text.trim();
+    final slaHours = int.tryParse(slaCtrl.text.trim()) ?? 24;
+    nameCtrl.dispose();
+    descCtrl.dispose();
+    slaCtrl.dispose();
+    if (saved != true || !mounted) return;
+
+    final res = await ref.read(zelaRepositoryProvider).upsertCategory(
+          id: existing?.id,
+          name: catName,
+          description: catDesc,
+          defaultDepartmentId: deptId,
+          defaultPriority: priority,
+          triageSlaHours: slaHours,
+          isActive: active,
+        );
+    if (!mounted) return;
+    if (res is AppSuccess<OccurrenceCategory>) {
+      ref.read(dataRevisionProvider.notifier).bump();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Categoria "${res.value.name}" salva.')),
+      );
+    }
+  }
+
+  Future<void> _openTeamDialog(
+    List<Department> departments, {
+    OperationalTeam? existing,
+  }) async {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final leaderCtrl = TextEditingController(text: existing?.leaderName ?? '');
+    final areaCtrl = TextEditingController(text: existing?.serviceArea ?? '');
+    final countCtrl =
+        TextEditingController(text: '${existing?.memberCount ?? 4}');
+    var deptId = existing?.departmentId ?? departments.first.id;
+    var active = existing?.isActive ?? true;
+    String? errorText;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            existing == null
+                ? 'Cadastrar equipe operacional'
+                : 'Editar ${existing.name}',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Nome da equipe',
+                  errorText: errorText,
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: deptId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Secretaria'),
+                items: [
+                  for (final d in departments)
+                    DropdownMenuItem(
+                      value: d.id,
+                      child: Text('${d.acronym} • ${d.name}'),
+                    ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => deptId = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: leaderCtrl,
+                decoration: const InputDecoration(labelText: 'Líder de campo'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: areaCtrl,
+                decoration:
+                    const InputDecoration(labelText: 'Área de cobertura'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: countCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration:
+                    const InputDecoration(labelText: 'Nº de integrantes'),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Equipe ativa em escala'),
+                value: active,
+                onChanged: (v) => setDialogState(() => active = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (nameCtrl.text.trim().length < 3) {
+                  setDialogState(
+                    () => errorText = 'Informe o nome da equipe.',
+                  );
+                  return;
+                }
+                Navigator.of(dCtx).pop(true);
+              },
+              child: const Text('Salvar equipe'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final tName = nameCtrl.text.trim();
+    final tLeader = leaderCtrl.text.trim();
+    final tArea = areaCtrl.text.trim();
+    final tCount = int.tryParse(countCtrl.text.trim()) ?? 4;
+    nameCtrl.dispose();
+    leaderCtrl.dispose();
+    areaCtrl.dispose();
+    countCtrl.dispose();
+    if (saved != true || !mounted) return;
+
+    final res = await ref.read(zelaRepositoryProvider).upsertTeam(
+          id: existing?.id,
+          name: tName,
+          departmentId: deptId,
+          leaderName: tLeader,
+          serviceArea: tArea,
+          memberCount: tCount,
+          isActive: active,
+        );
+    if (!mounted) return;
+    if (res is AppSuccess<OperationalTeam>) {
+      ref.read(dataRevisionProvider.notifier).bump();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Equipe "${res.value.name}" salva.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -147,7 +412,12 @@ class _CatalogAndConfigScreenState
                     ),
                     const SizedBox(height: 18),
                     if (_activeTab == 0)
-                      _buildCategoriesTab(context, tokens, categories)
+                      _buildCategoriesTab(
+                        context,
+                        tokens,
+                        categories,
+                        departments,
+                      )
                     else if (_activeTab == 1)
                       _buildTeamsTab(context, tokens, departments, teams)
                     else if (_activeTab == 2)
@@ -172,49 +442,85 @@ class _CatalogAndConfigScreenState
     BuildContext context,
     AppBrandTokens tokens,
     List<OccurrenceCategory> categories,
+    List<Department> departments,
   ) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final twoCols = constraints.maxWidth >= 860;
-        final cards = [
-          for (final cat in categories)
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'Catálogo de Categorias e SLAs (${categories.length})',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: () => _openCategoryDialog(departments),
+              icon: const Icon(LucideIcons.plus, size: 16),
+              label: const Text('Nova categoria'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final twoCols = constraints.maxWidth >= 860;
+            final cards = [
+              for (final cat in categories)
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: cat.color.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                        child: Icon(cat.iconData, size: 19, color: cat.color),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cat.name,
-                              style: Theme.of(context).textTheme.titleMedium,
+                      Row(
+                        children: [
+                          ExcludeSemantics(
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: cat.color.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(cat.iconData, size: 19, color: cat.color),
                             ),
-                            Text(
-                              'SLA inicial de triagem: ${cat.triageSlaHours}h',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.tabular,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  cat.name,
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                                Text(
+                                  'SLA triagem: ${cat.triageSlaHours}h • ${cat.isActive ? 'Ativa' : 'Pausada'}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.tabular,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          PriorityBadge(priority: cat.defaultPriority),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Editar categoria ${cat.name}',
+                            onPressed: () => _openCategoryDialog(
+                              departments,
+                              existing: cat,
+                            ),
+                            icon: const Icon(LucideIcons.settings, size: 17),
+                          ),
+                        ],
                       ),
-                      PriorityBadge(priority: cat.defaultPriority),
-                    ],
-                  ),
                   const SizedBox(height: 8),
                   Text(
                     cat.description,
@@ -246,28 +552,30 @@ class _CatalogAndConfigScreenState
           );
         }
 
-        return Column(
-          children: [
-            for (var i = 0; i < cards.length; i += 2) ...[
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: cards[i]),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: i + 1 < cards.length
-                          ? cards[i + 1]
-                          : const SizedBox.shrink(),
+            return Column(
+              children: [
+                for (var i = 0; i < cards.length; i += 2) ...[
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: cards[i]),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: i + 1 < cards.length
+                              ? cards[i + 1]
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ],
-        );
-      },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -346,31 +654,54 @@ class _CatalogAndConfigScreenState
           },
         ),
         const SizedBox(height: 18),
-        Text(
-          'Equipes Operacionais em Campo',
-          style: Theme.of(context).textTheme.titleLarge,
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'Equipes Operacionais em Campo (${teams.length})',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: () => _openTeamDialog(departments),
+              icon: const Icon(LucideIcons.plus, size: 16),
+              label: const Text('Nova equipe'),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         for (final t in teams) ...[
           AppCard(
             child: ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: tokens.primarySoft,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  LucideIcons.users,
-                  size: 18,
-                  color: Theme.of(context).colorScheme.primary,
+              leading: ExcludeSemantics(
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: tokens.primarySoft,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    LucideIcons.users,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
               ),
               title: Text(t.name),
               subtitle: Text(
-                'Líder: ${t.leaderName} • Cobertura: ${t.serviceArea} • ${t.memberCount} integrantes',
+                'Líder: ${t.leaderName} • Cobertura: ${t.serviceArea} • ${t.memberCount} integrantes${t.isActive ? '' : ' • Inativa'}',
+              ),
+              trailing: IconButton(
+                tooltip: 'Editar equipe ${t.name}',
+                onPressed: () => _openTeamDialog(departments, existing: t),
+                icon: const Icon(LucideIcons.settings, size: 17),
               ),
             ),
           ),
@@ -385,6 +716,7 @@ class _CatalogAndConfigScreenState
     AsyncValue<Municipality> muniAsync,
     List<Announcement> announcements,
   ) {
+    final tokens = context.tokens;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -547,10 +879,28 @@ class _CatalogAndConfigScreenState
         const SizedBox(height: 14),
         for (final a in announcements) ...[
           AppCard(
+            backgroundColor: a.isPinned ? tokens.civicTint : null,
+            borderColor: a.isPinned ? tokens.civicBorder : null,
             child: ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(a.title),
+              title: Text('${a.isPinned ? '[Fixado] ' : ''}${a.title}'),
               subtitle: Text('${a.originLabel}\n${a.body}'),
+              trailing: IconButton(
+                tooltip: a.isPinned ? 'Desfixar comunicado' : 'Fixar no topo',
+                icon: Icon(
+                  LucideIcons.pin,
+                  size: 18,
+                  color: a.isPinned
+                      ? Theme.of(context).colorScheme.primary
+                      : tokens.textSecondary,
+                ),
+                onPressed: () async {
+                  await ref
+                      .read(zelaRepositoryProvider)
+                      .toggleAnnouncementPin(a.id);
+                  ref.read(dataRevisionProvider.notifier).bump();
+                },
+              ),
             ),
           ),
           const SizedBox(height: 8),

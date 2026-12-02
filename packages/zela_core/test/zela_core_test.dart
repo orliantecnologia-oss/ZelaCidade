@@ -325,5 +325,135 @@ void main() {
         handle.dispose();
       }
     });
+
+    test('AnalyticsSnapshot, CRUD de catálogos, triagem em lote e engajamento cidadão', () async {
+      final repo = PilotZelaRepository();
+      final occs = await repo.getAllOccurrences(ItaperunaSeed.municipalityId);
+      final wos = await repo.getWorkOrders(ItaperunaSeed.municipalityId);
+      final cats = await repo.getCategories(ItaperunaSeed.municipalityId);
+      final depts = await repo.getDepartments(ItaperunaSeed.municipalityId);
+      final nbs = await repo.getNeighborhoods(ItaperunaSeed.municipalityId);
+
+      final snap = computeAnalyticsSnapshot(
+        occurrences: occs,
+        workOrders: wos,
+        categories: cats,
+        departments: depts,
+        neighborhoods: nbs,
+        period: AnalyticsPeriod.days30,
+      );
+      expect(snap.trendBuckets.length, 6);
+      expect(snap.categorySlices, isNotEmpty);
+      expect(snap.departmentSla, isNotEmpty);
+      expect(snap.neighborhoodRanking, isNotEmpty);
+      expect(snap.resolvedShowcase, isNotEmpty);
+
+      await repo.setPreferredNeighborhood('nb-centro');
+      expect(repo.preferredNeighborhoodId, 'nb-centro');
+
+      final followRes = await repo.toggleFollowOccurrence('occ-3');
+      expect(followRes, isA<AppSuccess<bool>>());
+      expect(repo.followedOccurrenceIds.contains('occ-3'), isTrue);
+
+      final catRes = await repo.upsertCategory(
+        name: 'Acessibilidade em Calçadas',
+        description: 'Rampas e piso tátil.',
+        defaultDepartmentId: depts.first.id,
+        defaultPriority: OccurrencePriority.high,
+        triageSlaHours: 12,
+        isActive: true,
+      );
+      expect(catRes, isA<AppSuccess<OccurrenceCategory>>());
+
+      final teamRes = await repo.upsertTeam(
+        name: 'Equipe Sinalização Extra',
+        departmentId: depts.first.id,
+        leaderName: 'Marina Silva',
+        serviceArea: 'Centro e Lions',
+        memberCount: 5,
+        isActive: true,
+      );
+      expect(teamRes, isA<AppSuccess<OperationalTeam>>());
+
+      final bulkRes = await repo.bulkTriageOccurrences(
+        occurrenceIds: ['occ-1', 'occ-3'],
+        newStatus: OccurrenceStatus.forwarded,
+        priority: OccurrencePriority.high,
+        departmentId: depts.first.id,
+        reason: 'Lote encaminhado para força-tarefa.',
+      );
+      expect(bulkRes, isA<AppSuccess<int>>());
+      expect((bulkRes as AppSuccess<int>).value, 2);
+    });
+
+    testWidgets(
+        'Gráficos ZelaTrendAreaChart, ZelaDonutChart e ZelaHorizontalComparisonChart em Light/Dark e 2.0x',
+        (tester) async {
+      final snap = computeAnalyticsSnapshot(
+        occurrences: ItaperunaSeed.occurrences(),
+        workOrders: ItaperunaSeed.workOrders(),
+        categories: ItaperunaSeed.categories,
+        departments: ItaperunaSeed.departments,
+        neighborhoods: ItaperunaSeed.neighborhoods,
+      );
+      final handle = tester.ensureSemantics();
+      try {
+        for (final scenario in <(ThemeData, double)>[
+          (AppTheme.light, 1.0),
+          (AppTheme.dark, 1.0),
+          (AppTheme.light, 2.0),
+        ]) {
+          await tester.pumpWidget(
+            MediaQuery(
+              data: MediaQueryData(
+                size: const Size(390, 844),
+                textScaler: TextScaler.linear(scenario.$2),
+              ),
+              child: MaterialApp(
+                theme: scenario.$1,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        ZelaTrendAreaChart(buckets: snap.trendBuckets),
+                        const SizedBox(height: 12),
+                        ZelaDonutChart(
+                          slices: snap.categorySlices,
+                          title: 'Categorias',
+                          subtitle: 'Distribuição',
+                        ),
+                        const SizedBox(height: 12),
+                        ZelaHorizontalComparisonChart(
+                          title: 'Secretarias',
+                          subtitle: 'SLA',
+                          items: [
+                            for (final d in snap.departmentSla)
+                              ComparisonBarItem(
+                                id: d.id,
+                                label: d.acronym,
+                                sublabel: d.name,
+                                primaryValue: d.total.toDouble(),
+                                maxValue: 10,
+                                trailingLabel: '${d.total}',
+                                color: AppColors.lightPrimary,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        }
+      } finally {
+        handle.dispose();
+      }
+    });
   });
 }

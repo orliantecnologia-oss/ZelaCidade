@@ -6,6 +6,7 @@ import '../config/app_config.dart';
 import '../data/pilot_zela_repository.dart';
 import '../data/supabase_zela_repository.dart';
 import '../data/zela_repository.dart';
+import '../models/analytics_models.dart';
 import '../models/domain_models.dart';
 import '../models/enums.dart';
 
@@ -214,4 +215,65 @@ final notificationPreferencesProvider =
     FutureProvider<NotificationPreferences>((ref) async {
   ref.watch(dataRevisionProvider);
   return ref.read(zelaRepositoryProvider).getNotificationPreferences();
+});
+
+/// Bairro principal escolhido pelo cidadão para destacar alertas e demandas locais.
+final preferredNeighborhoodProvider = Provider<String?>((ref) {
+  ref.watch(dataRevisionProvider);
+  return ref.read(zelaRepositoryProvider).preferredNeighborhoodId;
+});
+
+/// Conjunto de ocorrências seguidas pelo cidadão para acompanhar atualizações.
+final followedOccurrencesProvider = Provider<Set<String>>((ref) {
+  ref.watch(dataRevisionProvider);
+  return ref.read(zelaRepositoryProvider).followedOccurrenceIds;
+});
+
+/// Filtro de período do Painel Executivo e Transparência.
+class AnalyticsPeriodNotifier extends Notifier<AnalyticsPeriod> {
+  @override
+  AnalyticsPeriod build() => AnalyticsPeriod.days30;
+
+  void setPeriod(AnalyticsPeriod period) => state = period;
+}
+
+final analyticsPeriodProvider =
+    NotifierProvider<AnalyticsPeriodNotifier, AnalyticsPeriod>(
+  AnalyticsPeriodNotifier.new,
+);
+
+/// Filtro opcional de secretaria no Painel Executivo.
+class AnalyticsDepartmentFilterNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void setDepartment(String? deptId) => state = deptId;
+}
+
+final analyticsDepartmentFilterProvider =
+    NotifierProvider<AnalyticsDepartmentFilterNotifier, String?>(
+  AnalyticsDepartmentFilterNotifier.new,
+);
+
+/// Snapshot analítico dinâmico com séries temporais, donut, SLA por setor e vitrine Antes/Depois.
+final analyticsSnapshotProvider =
+    FutureProvider<AnalyticsSnapshot>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final period = ref.watch(analyticsPeriodProvider);
+  final deptId = ref.watch(analyticsDepartmentFilterProvider);
+  final occurrences = await ref.watch(allOccurrencesProvider.future);
+  final workOrders = await ref.watch(workOrdersProvider.future);
+  final categories = await ref.watch(categoriesProvider.future);
+  final departments = await ref.watch(departmentsProvider.future);
+  final neighborhoods = await ref.watch(neighborhoodsProvider.future);
+
+  return computeAnalyticsSnapshot(
+    occurrences: occurrences,
+    workOrders: workOrders,
+    categories: categories,
+    departments: departments,
+    neighborhoods: neighborhoods,
+    period: period,
+    departmentId: deptId,
+  );
 });

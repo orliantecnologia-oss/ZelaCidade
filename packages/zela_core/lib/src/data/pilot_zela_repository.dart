@@ -25,6 +25,10 @@ class PilotZelaRepository implements ZelaRepository {
   late List<AppNotification> _notifications;
   late List<AuditLogEntry> _auditLogs;
   late List<AbuseReport> _abuseReports;
+  late List<OccurrenceCategory> _categories;
+  late List<OperationalTeam> _teams;
+  String? _preferredNeighborhoodId;
+  final Set<String> _followedOccurrenceIds = <String>{'occ-1'};
   final Map<String, Occurrence> _idempotencyCache = {};
 
   void _resetSeed() {
@@ -35,6 +39,8 @@ class PilotZelaRepository implements ZelaRepository {
     _notifications = List<AppNotification>.from(ItaperunaSeed.notifications());
     _auditLogs = List<AuditLogEntry>.from(ItaperunaSeed.auditLogs());
     _abuseReports = List<AbuseReport>.from(ItaperunaSeed.abuseReports());
+    _categories = List<OccurrenceCategory>.from(ItaperunaSeed.categories);
+    _teams = List<OperationalTeam>.from(ItaperunaSeed.teams);
   }
 
   @override
@@ -101,11 +107,37 @@ class PilotZelaRepository implements ZelaRepository {
 
   @override
   Future<List<OperationalTeam>> getTeams(String municipalityId) async =>
-      ItaperunaSeed.teams;
+      List<OperationalTeam>.unmodifiable(_teams);
 
   @override
   Future<List<OccurrenceCategory>> getCategories(String municipalityId) async =>
-      ItaperunaSeed.categories;
+      List<OccurrenceCategory>.unmodifiable(_categories);
+
+  @override
+  String? get preferredNeighborhoodId => _preferredNeighborhoodId;
+
+  @override
+  Future<void> setPreferredNeighborhood(String? neighborhoodId) async {
+    _preferredNeighborhoodId = neighborhoodId;
+  }
+
+  @override
+  Set<String> get followedOccurrenceIds =>
+      Set<String>.unmodifiable(_followedOccurrenceIds);
+
+  @override
+  Future<AppResult<bool>> toggleFollowOccurrence(String occurrenceId) async {
+    final occ = await getOccurrenceById(occurrenceId);
+    if (occ == null) {
+      return const AppError(AppFailure('Ocorrência não encontrada.'));
+    }
+    if (_followedOccurrenceIds.contains(occurrenceId)) {
+      _followedOccurrenceIds.remove(occurrenceId);
+      return const AppSuccess(false);
+    }
+    _followedOccurrenceIds.add(occurrenceId);
+    return const AppSuccess(true);
+  }
 
   @override
   Future<List<Announcement>> getAnnouncements(String municipalityId) async =>
@@ -576,6 +608,224 @@ class PilotZelaRepository implements ZelaRepository {
       entityId: occ.protocol,
       summary:
           'Status ${occ.status.label} → ${newStatus.label} (${priority.label}).',
+    );
+    return const AppSuccess(null);
+  }
+
+  @override
+  Future<AppResult<int>> bulkTriageOccurrences({
+    required List<String> occurrenceIds,
+    required OccurrenceStatus newStatus,
+    required OccurrencePriority priority,
+    required String? departmentId,
+    required String reason,
+  }) async {
+    if (occurrenceIds.isEmpty) {
+      return const AppError(
+        AppFailure('Selecione ao menos uma ocorrência para atualizar em lote.'),
+      );
+    }
+    if (reason.trim().length < 5) {
+      return const AppError(
+        AppFailure('Informe uma justificativa operacional para a ação em lote.'),
+      );
+    }
+    var updated = 0;
+    for (final id in occurrenceIds) {
+      final res = await triageOccurrence(
+        occurrenceId: id,
+        newStatus: newStatus,
+        priority: priority,
+        departmentId: departmentId,
+        categoryId: null,
+        reason: reason,
+        publicNote: reason,
+      );
+      if (res is AppSuccess<void>) updated++;
+    }
+    _addAudit(
+      action: 'bulk_triage',
+      entityName: 'occurrences',
+      entityId: '$updated itens',
+      summary:
+          'Triagem em lote: $updated ocorrência(s) movida(s) para ${newStatus.label}.',
+    );
+    return AppSuccess(updated);
+  }
+
+  @override
+  Future<AppResult<OccurrenceCategory>> upsertCategory({
+    String? id,
+    required String name,
+    required String description,
+    required String defaultDepartmentId,
+    required OccurrencePriority defaultPriority,
+    required int triageSlaHours,
+    required bool isActive,
+  }) async {
+    final cleanName = name.trim();
+    if (cleanName.length < 3) {
+      return const AppError(
+        AppFailure('Informe um nome com ao menos 3 caracteres.'),
+      );
+    }
+    final safeSla = triageSlaHours.clamp(2, 720);
+    if (id != null) {
+      final idx = _categories.indexWhere((c) => c.id == id);
+      if (idx >= 0) {
+        final existing = _categories[idx];
+        final updated = OccurrenceCategory(
+          id: existing.id,
+          municipalityId: existing.municipalityId,
+          slug: existing.slug,
+          name: cleanName,
+          description: description.trim().isEmpty
+              ? existing.description
+              : description.trim(),
+          iconKey: existing.iconKey,
+          colorValue: existing.colorValue,
+          defaultDepartmentId: defaultDepartmentId,
+          defaultPriority: defaultPriority,
+          triageSlaHours: safeSla,
+          citizenGuidance: existing.citizenGuidance,
+          subcategories: existing.subcategories,
+          isPublicDefault: existing.isPublicDefault,
+          isActive: isActive,
+        );
+        _categories[idx] = updated;
+        _addAudit(
+          action: 'update_category',
+          entityName: 'categories',
+          entityId: updated.id,
+          summary:
+              'Categoria "$cleanName" atualizada (SLA ${safeSla}h, ${isActive ? 'ativa' : 'inativa'}).',
+        );
+        return AppSuccess(updated);
+      }
+    }
+
+    final slug = cleanName
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    final created = OccurrenceCategory(
+      id: 'cat-${_uuid.v4().substring(0, 6)}',
+      municipalityId: _activeMunicipality.id,
+      slug: slug.isEmpty ? 'categoria' : slug,
+      name: cleanName,
+      description: description.trim().isEmpty
+          ? 'Categoria operacional configurada no painel.'
+          : description.trim(),
+      iconKey: 'layers',
+      colorValue: 0xFF1D4ED8,
+      defaultDepartmentId: defaultDepartmentId,
+      defaultPriority: defaultPriority,
+      triageSlaHours: safeSla,
+      citizenGuidance:
+          'Descreva o ponto exato e anexe foto nítida para agilizar a triagem.',
+      subcategories: const [],
+      isActive: isActive,
+    );
+    _categories.add(created);
+    _addAudit(
+      action: 'create_category',
+      entityName: 'categories',
+      entityId: created.id,
+      summary: 'Nova categoria "$cleanName" criada com SLA de ${safeSla}h.',
+    );
+    return AppSuccess(created);
+  }
+
+  @override
+  Future<AppResult<OperationalTeam>> upsertTeam({
+    String? id,
+    required String name,
+    required String departmentId,
+    required String leaderName,
+    required String serviceArea,
+    required int memberCount,
+    required bool isActive,
+  }) async {
+    final cleanName = name.trim();
+    if (cleanName.length < 3) {
+      return const AppError(
+        AppFailure('Informe o nome da equipe operacional.'),
+      );
+    }
+    if (id != null) {
+      final idx = _teams.indexWhere((t) => t.id == id);
+      if (idx >= 0) {
+        final existing = _teams[idx];
+        final updated = OperationalTeam(
+          id: existing.id,
+          municipalityId: existing.municipalityId,
+          departmentId: departmentId,
+          name: cleanName,
+          leaderName: leaderName.trim().isEmpty
+              ? existing.leaderName
+              : leaderName.trim(),
+          serviceArea: serviceArea.trim().isEmpty
+              ? existing.serviceArea
+              : serviceArea.trim(),
+          memberCount: memberCount.clamp(1, 50),
+          isActive: isActive,
+        );
+        _teams[idx] = updated;
+        _addAudit(
+          action: 'update_team',
+          entityName: 'teams',
+          entityId: updated.id,
+          summary: 'Equipe "$cleanName" atualizada.',
+        );
+        return AppSuccess(updated);
+      }
+    }
+
+    final created = OperationalTeam(
+      id: 'team-${_uuid.v4().substring(0, 6)}',
+      municipalityId: _activeMunicipality.id,
+      departmentId: departmentId,
+      name: cleanName,
+      leaderName: leaderName.trim().isEmpty ? 'Líder de Campo' : leaderName.trim(),
+      serviceArea:
+          serviceArea.trim().isEmpty ? 'Perímetro urbano' : serviceArea.trim(),
+      memberCount: memberCount.clamp(1, 50),
+      isActive: isActive,
+    );
+    _teams.add(created);
+    _addAudit(
+      action: 'create_team',
+      entityName: 'teams',
+      entityId: created.id,
+      summary: 'Nova equipe "$cleanName" cadastrada.',
+    );
+    return AppSuccess(created);
+  }
+
+  @override
+  Future<AppResult<void>> toggleAnnouncementPin(String announcementId) async {
+    final idx = _announcements.indexWhere((a) => a.id == announcementId);
+    if (idx < 0) {
+      return const AppError(AppFailure('Comunicado não encontrado.'));
+    }
+    final a = _announcements[idx];
+    _announcements[idx] = Announcement(
+      id: a.id,
+      municipalityId: a.municipalityId,
+      title: a.title,
+      body: a.body,
+      originLabel: a.originLabel,
+      category: a.category,
+      isPinned: !a.isPinned,
+      publishedAt: a.publishedAt,
+    );
+    _addAudit(
+      action: 'pin_announcement',
+      entityName: 'announcements',
+      entityId: a.id,
+      summary: !a.isPinned
+          ? 'Comunicado "${a.title}" fixado no topo.'
+          : 'Comunicado "${a.title}" desfixado.',
     );
     return const AppSuccess(null);
   }

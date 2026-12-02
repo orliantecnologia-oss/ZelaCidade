@@ -42,6 +42,10 @@ abstract class ZelaRepository {
   Future<AppResult<void>> requestDataAction({required String requestType});
   Future<NotificationPreferences> getNotificationPreferences();
   Future<void> saveNotificationPreferences(NotificationPreferences prefs);
+  String? get preferredNeighborhoodId;
+  Future<void> setPreferredNeighborhood(String? neighborhoodId);
+  Set<String> get followedOccurrenceIds;
+  Future<AppResult<bool>> toggleFollowOccurrence(String occurrenceId);
 
   // Ocorrências (Cidadão, Público & Triagem)
   Future<List<Occurrence>> getAllOccurrences(String municipalityId);
@@ -88,6 +92,32 @@ abstract class ZelaRepository {
     required String reason,
     required String publicNote,
   });
+  Future<AppResult<int>> bulkTriageOccurrences({
+    required List<String> occurrenceIds,
+    required OccurrenceStatus newStatus,
+    required OccurrencePriority priority,
+    required String? departmentId,
+    required String reason,
+  });
+  Future<AppResult<OccurrenceCategory>> upsertCategory({
+    String? id,
+    required String name,
+    required String description,
+    required String defaultDepartmentId,
+    required OccurrencePriority defaultPriority,
+    required int triageSlaHours,
+    required bool isActive,
+  });
+  Future<AppResult<OperationalTeam>> upsertTeam({
+    String? id,
+    required String name,
+    required String departmentId,
+    required String leaderName,
+    required String serviceArea,
+    required int memberCount,
+    required bool isActive,
+  });
+  Future<AppResult<void>> toggleAnnouncementPin(String announcementId);
   Future<AppResult<void>> addStaffComment({
     required String occurrenceId,
     required String body,

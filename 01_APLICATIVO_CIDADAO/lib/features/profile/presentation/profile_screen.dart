@@ -189,6 +189,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final themeMode = ref.watch(themeModeProvider);
     final isOffline = ref.watch(offlineModeProvider);
     final isSupabase = ref.watch(zelaRepositoryProvider).isRemoteSupabase;
+    final neighborhoods = ref.watch(neighborhoodsProvider).asData?.value ??
+        ItaperunaSeed.neighborhoods;
+    final preferredNbId = ref.watch(preferredNeighborhoodProvider);
+    final allOccs =
+        ref.watch(allOccurrencesProvider).asData?.value ?? const <Occurrence>[];
+    final followedCount = ref.watch(followedOccurrencesProvider).length;
+    final myCount = session == null
+        ? 0
+        : allOccs.where((o) => o.citizenId == session.id).length;
+    final supportedCount =
+        allOccs.where((o) => o.supportedByCurrentUser).length;
 
     return Title(
       title: 'Perfil e configurações • ZelaCidade',
@@ -281,6 +292,66 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ],
                       ),
+              ),
+              const SizedBox(height: 16),
+              Semantics(
+                header: true,
+                child: Text(
+                  'Meu bairro e participação cívica',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              const SizedBox(height: 8),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DropdownButtonFormField<String?>(
+                      initialValue: preferredNbId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Meu bairro principal',
+                        prefixIcon: Icon(LucideIcons.mapPin, size: 17),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Todos os bairros da cidade'),
+                        ),
+                        for (final nb in neighborhoods)
+                          DropdownMenuItem<String?>(
+                            value: nb.id,
+                            child: Text('${nb.name} (Zona ${nb.zone})'),
+                          ),
+                      ],
+                      onChanged: (v) async {
+                        await ref
+                            .read(zelaRepositoryProvider)
+                            .setPreferredNeighborhood(v);
+                        ref.read(dataRevisionProvider.notifier).bump();
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        _ProfileMetricChip(
+                          label: 'Registros',
+                          value: '$myCount',
+                        ),
+                        _ProfileMetricChip(
+                          label: 'Apoios',
+                          value: '$supportedCount',
+                        ),
+                        _ProfileMetricChip(
+                          label: 'Seguindo',
+                          value: '$followedCount',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
               Text(
@@ -478,5 +549,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await HapticFeedback.selectionClick();
     await ref.read(zelaRepositoryProvider).saveNotificationPreferences(updated);
     ref.read(dataRevisionProvider.notifier).bump();
+  }
+}
+
+class _ProfileMetricChip extends StatelessWidget {
+  const _ProfileMetricChip({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: tokens.surfaceMuted,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: tokens.borderSubtle),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              value,
+              style: Theme.of(context).textTheme.titleSmall?.tabular.copyWith(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(width: 6),
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
   }
 }

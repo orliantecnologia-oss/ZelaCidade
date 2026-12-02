@@ -736,11 +736,18 @@ class _ReportOccurrenceScreenState
             children: [
               for (final sub in activeCat.subcategories)
                 ChoiceChip(
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
                   label: Text(sub.name),
                   selected: _selectedSubcategoryId == sub.id,
                   onSelected: (_) {
                     HapticFeedback.selectionClick();
-                    setState(() => _selectedSubcategoryId = sub.id);
+                    setState(() {
+                      _selectedSubcategoryId = sub.id;
+                      if (_titleCtrl.text.trim().isEmpty ||
+                          _titleCtrl.text.startsWith('${activeCat.name}: ')) {
+                        _titleCtrl.text = '${activeCat.name}: ${sub.name}';
+                      }
+                    });
                   },
                 ),
             ],

@@ -7,7 +7,8 @@ import 'package:zela_core/zela_core.dart';
 
 import '../../../core/widgets/admin_page_header.dart';
 
-/// Painel Executivo de Indicadores, SLA e Transparência.
+/// Painel Executivo 2.0 — Indicadores dinâmicos por período/secretaria,
+/// 4 gráficos analíticos interativos, radar preventivo de SLA e fila prioritária.
 class ExecutiveDashboardScreen extends ConsumerWidget {
   const ExecutiveDashboardScreen({super.key});
 
@@ -15,12 +16,15 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
     final primary = Theme.of(context).colorScheme.primary;
-    final metricsAsync = ref.watch(dashboardMetricsProvider);
-    final occurrencesAsync = ref.watch(allOccurrencesProvider);
+    final snapshotAsync = ref.watch(analyticsSnapshotProvider);
+    final selectedPeriod = ref.watch(analyticsPeriodProvider);
+    final selectedDeptId = ref.watch(analyticsDepartmentFilterProvider);
     final muni = ref.watch(activeMunicipalityProvider).asData?.value;
     final workOrders = ref.watch(workOrdersProvider).asData?.value ?? const [];
     final categories =
         ref.watch(categoriesProvider).asData?.value ?? ItaperunaSeed.categories;
+    final departments =
+        ref.watch(departmentsProvider).asData?.value ?? ItaperunaSeed.departments;
 
     return Title(
       title: 'Painel Executivo • ZelaCidade Admin',
@@ -40,7 +44,7 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                       AdminPageHeader(
                         title: 'Painel Executivo Urbano',
                         subtitle:
-                            'Panorama operacional em tempo real • ${muni?.displayCity ?? 'Itaperuna • RJ'}',
+                            'Inteligência operacional, SLA por setor e transparência • ${muni?.displayCity ?? 'Itaperuna • RJ'}',
                         actions: [
                           OutlinedButton.icon(
                             onPressed: () {
@@ -60,8 +64,20 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 14),
+                      _AnalyticsFilterStrip(
+                        selectedPeriod: selectedPeriod,
+                        selectedDepartmentId: selectedDeptId,
+                        departments: departments,
+                        onSelectPeriod: (p) => ref
+                            .read(analyticsPeriodProvider.notifier)
+                            .setPeriod(p),
+                        onSelectDepartment: (d) => ref
+                            .read(analyticsDepartmentFilterProvider.notifier)
+                            .setDepartment(d),
+                      ),
                       const SizedBox(height: 16),
-                      metricsAsync.when(
+                      snapshotAsync.when(
                         loading: () => const AppSkeletonList(itemCount: 4),
                         error: (_, _) => AppErrorView(
                           message:
@@ -69,7 +85,7 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                           onRetry: () =>
                               ref.read(dataRevisionProvider.notifier).bump(),
                         ),
-                        data: (m) {
+                        data: (snap) {
                           final awaitingValidationWo = workOrders
                               .where(
                                 (w) =>
@@ -78,10 +94,8 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                     w.status == WorkOrderStatus.completedByTeam,
                               )
                               .length;
-                          final needsTriageCount = m.newCount + m.inTriage;
-                          final resolvedShare = m.total == 0
-                              ? 0
-                              : ((m.resolved / m.total) * 100).round();
+                          final resolvedShare =
+                              snap.resolutionRatePercent.round();
 
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,8 +126,6 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                           child: Text(
                                             muni?.institutionalMode.shortBadge ??
                                                 'Operação independente ativa',
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleSmall
@@ -128,12 +140,12 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                       crossAxisAlignment:
                                           WrapCrossAlignment.center,
                                       children: [
-                                        if (needsTriageCount > 0)
+                                        if (snap.inTriageCount > 0)
                                           ActionChip(
                                             materialTapTargetSize:
                                                 MaterialTapTargetSize.padded,
                                             label: Text(
-                                              '${AppFormatters.integer(needsTriageCount)} para triagem',
+                                              '${AppFormatters.integer(snap.inTriageCount)} para triagem',
                                             ),
                                             onPressed: () {
                                               HapticFeedback.lightImpact();
@@ -152,7 +164,7 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                               context.go('/work-orders');
                                             },
                                           ),
-                                        if (m.overdueSla > 0)
+                                        if (snap.overdueCount > 0)
                                           ActionChip(
                                             materialTapTargetSize:
                                                 MaterialTapTargetSize.padded,
@@ -162,7 +174,7 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                                   .withValues(alpha: 0.35),
                                             ),
                                             label: Text(
-                                              '${AppFormatters.integer(m.overdueSla)} SLA vencido',
+                                              '${AppFormatters.integer(snap.overdueCount)} SLA vencido',
                                               style: TextStyle(
                                                 color: tokens.danger,
                                                 fontWeight: FontWeight.w700,
@@ -188,46 +200,53 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                           : 1;
                                   final cards = [
                                     _KpiCard(
-                                      label: 'Total registradas',
-                                      value: AppFormatters.integer(m.total),
-                                      badgeText:
-                                          '${AppFormatters.integer(needsTriageCount)} em fila',
+                                      label: 'Demandas no ciclo',
+                                      value: AppFormatters.integer(
+                                        snap.totalCount,
+                                      ),
+                                      badgeText: snap.totalDeltaPercent != null
+                                          ? '${snap.totalDeltaPercent! >= 0 ? '+' : ''}${snap.totalDeltaPercent}% vs ant.'
+                                          : '${snap.inTriageCount} triagem',
                                       hint:
-                                          '${m.newCount} nova(s) • ${m.inTriage} em triagem',
+                                          '${snap.openCount} abertas • ${snap.inTriageCount} em triagem',
                                       icon: LucideIcons.layers,
                                       accent: primary,
                                     ),
                                     _KpiCard(
                                       label: 'Em campo / Setor',
                                       value: AppFormatters.integer(
-                                        m.inExecution + m.awaitingSector,
+                                        snap.inExecutionCount,
                                       ),
                                       badgeText:
                                           '${AppFormatters.integer(workOrders.length)} OS',
                                       hint:
-                                          'Ordens de serviço em atendimento',
+                                          'Ordens de serviço em execução e agendadas',
                                       icon: LucideIcons.wrench,
                                       accent: tokens.info,
                                     ),
                                     _KpiCard(
-                                      label: 'Resolvidas e validadas',
-                                      value: AppFormatters.integer(m.resolved),
+                                      label: 'Resolvidas no ciclo',
+                                      value: AppFormatters.integer(
+                                        snap.resolvedCount,
+                                      ),
                                       badgeText: '$resolvedShare% taxa',
                                       hint:
-                                          'Média ${AppFormatters.decimal(m.avgResolutionHours)}h • Nota ${AppFormatters.decimal(m.satisfactionAverage)}/5',
+                                          'Média ${AppFormatters.decimal(snap.avgResolutionHours)}h • Nota ${AppFormatters.decimal(snap.satisfactionAverage)}/5',
                                       icon: LucideIcons.circleCheck,
                                       accent: tokens.success,
                                     ),
                                     _KpiCard(
                                       label: 'SLA vencido / Reabertas',
-                                      value: AppFormatters.integer(m.overdueSla),
-                                      badgeText: m.overdueSla > 0
+                                      value: AppFormatters.integer(
+                                        snap.overdueCount,
+                                      ),
+                                      badgeText: snap.overdueCount > 0
                                           ? 'Atenção'
                                           : 'Em dia',
                                       hint:
-                                          '${AppFormatters.integer(m.reopened)} reaberta(s) • ${AppFormatters.integer(m.duplicateRatePercent.round())}% duplicidade',
+                                          '${AppFormatters.integer(snap.reopenedCount)} reaberta(s) • ${AppFormatters.integer(snap.slaWatchlist.length)} no radar',
                                       icon: LucideIcons.triangleAlert,
-                                      accent: m.overdueSla > 0
+                                      accent: snap.overdueCount > 0
                                           ? tokens.danger
                                           : tokens.success,
                                     ),
@@ -297,39 +316,27 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                 },
                               ),
                               const SizedBox(height: 16),
-                              _OperationalPipelineCard(
-                                metrics: m,
-                                awaitingValidationWo: awaitingValidationWo,
-                                onOpenTriage: () => context.go('/triage'),
-                                onOpenWorkOrders: () =>
-                                    context.go('/work-orders'),
-                              ),
-                              const SizedBox(height: 16),
+                              // Gráficos principais: Tendência Temporal + Rosca por Categoria
                               LayoutBuilder(
                                 builder: (context, constraints) {
-                                  final twoCols = constraints.maxWidth >= 860;
-                                  final categoryCard = _BreakdownCard(
-                                    title: 'Demandas por categoria',
+                                  final wide = constraints.maxWidth >= 920;
+                                  final trendChart = ZelaTrendAreaChart(
+                                    buckets: snap.trendBuckets,
                                     subtitle:
-                                        'Distribuição ativa em ${muni?.displayCity ?? 'Itaperuna-RJ'}',
-                                    data: m.byCategory,
-                                    total: m.total == 0 ? 1 : m.total,
-                                    accent: primary,
+                                        'Comparativo de entradas e entregas (${snap.period.label})',
                                   );
-                                  final neighborhoodCard = _BreakdownCard(
-                                    title: 'Demandas por bairro',
+                                  final donutChart = ZelaDonutChart(
+                                    slices: snap.categorySlices,
+                                    title: 'Distribuição por categoria',
                                     subtitle:
-                                        'Concentração geográfica auditável',
-                                    data: m.byNeighborhood,
-                                    total: m.total == 0 ? 1 : m.total,
-                                    accent: tokens.success,
+                                        'Toque em uma categoria para destacar',
                                   );
-                                  if (!twoCols) {
+                                  if (!wide) {
                                     return Column(
                                       children: [
-                                        categoryCard,
+                                        trendChart,
                                         const SizedBox(height: 12),
-                                        neighborhoodCard,
+                                        donutChart,
                                       ],
                                     );
                                   }
@@ -337,24 +344,141 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Expanded(child: categoryCard),
+                                      Expanded(flex: 6, child: trendChart),
                                       const SizedBox(width: 12),
-                                      Expanded(child: neighborhoodCard),
+                                      Expanded(flex: 5, child: donutChart),
                                     ],
                                   );
                                 },
                               ),
                               const SizedBox(height: 16),
+                              _OperationalPipelineCard(
+                                snap: snap,
+                                awaitingValidationWo: awaitingValidationWo,
+                                onOpenTriage: () => context.go('/triage'),
+                                onOpenWorkOrders: () =>
+                                    context.go('/work-orders'),
+                              ),
+                              const SizedBox(height: 16),
+                              // Gráficos comparativos: SLA por Secretaria + Ranking de Bairros
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final twoCols = constraints.maxWidth >= 860;
+                                  final maxDeptTotal = snap.departmentSla.isEmpty
+                                      ? 1.0
+                                      : snap.departmentSla
+                                          .map((e) => e.total)
+                                          .reduce((a, b) => a > b ? a : b)
+                                          .toDouble();
+                                  final slaChart =
+                                      ZelaHorizontalComparisonChart(
+                                    title: 'Desempenho de SLA por secretaria',
+                                    subtitle:
+                                        'Volume atribuído, cumprimento de prazo e tempo médio',
+                                    items: [
+                                      for (final d in snap.departmentSla)
+                                        ComparisonBarItem(
+                                          id: d.id,
+                                          label: '${d.acronym} • ${d.name}',
+                                          sublabel:
+                                              '${d.resolvedCount} concluída(s) • Média ${AppFormatters.decimal(d.avgResolutionHours)}h',
+                                          primaryValue: d.total.toDouble(),
+                                          maxValue: maxDeptTotal,
+                                          trailingLabel:
+                                              '${d.total} demanda(s)',
+                                          secondaryLabel:
+                                              '${d.onTimePercent.round()}% no prazo',
+                                          color: d.overdueCount > 0
+                                              ? tokens.warning
+                                              : tokens.success,
+                                        ),
+                                    ],
+                                    onTapItem: (item) {
+                                      ref
+                                          .read(
+                                            analyticsDepartmentFilterProvider
+                                                .notifier,
+                                          )
+                                          .setDepartment(
+                                            selectedDeptId == item.id
+                                                ? null
+                                                : item.id,
+                                          );
+                                    },
+                                  );
+
+                                  final maxNbTotal =
+                                      snap.neighborhoodRanking.isEmpty
+                                          ? 1.0
+                                          : snap.neighborhoodRanking
+                                              .map((e) => e.total)
+                                              .reduce((a, b) => a > b ? a : b)
+                                              .toDouble();
+                                  final nbChart = ZelaHorizontalComparisonChart(
+                                    title: 'Ranking de bairros e apoios',
+                                    subtitle:
+                                        'Concentração territorial e engajamento comunitário',
+                                    items: [
+                                      for (final n in snap.neighborhoodRanking
+                                          .take(6))
+                                        ComparisonBarItem(
+                                          id: n.id,
+                                          label: '${n.name} (Zona ${n.zone})',
+                                          sublabel:
+                                              '${n.resolved} resolvida(s) • ${n.supportSum} apoio(s)',
+                                          primaryValue: n.total.toDouble(),
+                                          maxValue: maxNbTotal,
+                                          trailingLabel:
+                                              '${n.total} registro(s)',
+                                          secondaryLabel:
+                                              '${n.resolutionRatePercent.round()}% resolvido',
+                                          color: primary,
+                                        ),
+                                    ],
+                                  );
+
+                                  if (!twoCols) {
+                                    return Column(
+                                      children: [
+                                        slaChart,
+                                        const SizedBox(height: 12),
+                                        nbChart,
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: slaChart),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: nbChart),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 16),
+                              if (snap.slaWatchlist.isNotEmpty) ...[
+                                _SlaWatchlistCard(
+                                  items: snap.slaWatchlist,
+                                  categories: categories,
+                                  onOpenItem: (occ) =>
+                                      context.push('/occurrences/${occ.id}'),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
                               AppCard(
                                 backgroundColor: tokens.civicTint,
                                 borderColor: tokens.civicBorder,
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(
-                                      LucideIcons.barChart3,
-                                      size: 20,
-                                      color: primary,
+                                    ExcludeSemantics(
+                                      child: Icon(
+                                        LucideIcons.barChart3,
+                                        size: 20,
+                                        color: primary,
+                                      ),
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
@@ -362,15 +486,18 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            'Metodologia transparente dos indicadores',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleSmall,
+                                          Semantics(
+                                            header: true,
+                                            child: Text(
+                                              'Metodologia transparente dos indicadores (RN030)',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleSmall,
+                                            ),
                                           ),
                                           const SizedBox(height: 4),
                                           Text(
-                                            'Tempo médio de triagem (${AppFormatters.decimal(m.avgTriageHours)}h) e de solução (${AppFormatters.decimal(m.avgResolutionHours)}h) consideram registros validados no ciclo atual sem excluir demandas reabertas ou encerradas sem execução.',
+                                            'Tempo médio de solução (${AppFormatters.decimal(snap.avgResolutionHours)}h) e taxa de resolução ($resolvedShare%) consideram o ciclo selecionado sem filtrar demandas reabertas ou encerradas sem execução.',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .bodySmall,
@@ -381,194 +508,6 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                   ],
                                 ),
                               ),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 20),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 6,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            'Atenção prioritária na fila de triagem',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          TextButton.icon(
-                            onPressed: () {
-                              HapticFeedback.lightImpact();
-                              context.go('/triage');
-                            },
-                            icon: const Icon(LucideIcons.arrowRight, size: 15),
-                            label: const Text('Ver fila completa'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      occurrencesAsync.when(
-                        loading: () => const AppSkeletonList(itemCount: 3),
-                        error: (_, _) => AppErrorView(
-                          message: 'Erro ao carregar ocorrências recentes.',
-                          onRetry: () =>
-                              ref.read(dataRevisionProvider.notifier).bump(),
-                        ),
-                        data: (list) {
-                          final pending = list
-                              .where((o) => !o.status.isTerminal)
-                              .toList(growable: false);
-                          if (pending.isEmpty) {
-                            return const AppEmptyState(
-                              title: 'Fila zerada no momento',
-                              subtitle:
-                                  'Todas as solicitações urbanas registradas foram concluídas.',
-                              icon: LucideIcons.circleCheck,
-                            );
-                          }
-                          return Column(
-                            children: [
-                              for (final occ in pending.take(5)) ...[
-                                Builder(
-                                  builder: (context) {
-                                    final cat = categories.firstWhere(
-                                      (c) => c.id == occ.categoryId,
-                                      orElse: () => categories.first,
-                                    );
-                                    return AppPressable(
-                                      semanticLabel:
-                                          'Abrir triagem ${occ.protocol}: ${occ.title}',
-                                      onTap: () =>
-                                          context.push('/occurrences/${occ.id}'),
-                                      child: AppCard(
-                                        child: Row(
-                                          children: [
-                                            if (occ.attachments.isNotEmpty)
-                                              SizedBox(
-                                                width: 60,
-                                                child: AppAttachmentPreview(
-                                                  attachment:
-                                                      occ.attachments.first,
-                                                  aspectRatio: 1.0,
-                                                  borderRadius: 12,
-                                                ),
-                                              )
-                                            else
-                                              Container(
-                                                width: 60,
-                                                height: 60,
-                                                decoration: BoxDecoration(
-                                                  color: cat.color
-                                                      .withValues(alpha: 0.12),
-                                                  borderRadius:
-                                                      BorderRadius.circular(12),
-                                                ),
-                                                child: Icon(
-                                                  cat.iconData,
-                                                  color: cat.color,
-                                                  size: 24,
-                                                ),
-                                              ),
-                                            const SizedBox(width: 14),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Wrap(
-                                                    spacing: 8,
-                                                    runSpacing: 6,
-                                                    crossAxisAlignment:
-                                                        WrapCrossAlignment
-                                                            .center,
-                                                    children: [
-                                                      Text(
-                                                        occ.protocol,
-                                                        style: Theme.of(context)
-                                                            .textTheme
-                                                            .labelMedium
-                                                            ?.tabular,
-                                                      ),
-                                                      PriorityBadge(
-                                                        priority: occ.priority,
-                                                      ),
-                                                      OccurrenceStatusBadge(
-                                                        status: occ.status,
-                                                        compact: true,
-                                                      ),
-                                                      if (occ.isSlaOverdue)
-                                                        Container(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                            horizontal: 8,
-                                                            vertical: 3,
-                                                          ),
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color:
-                                                                tokens.dangerBg,
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                              99,
-                                                            ),
-                                                          ),
-                                                          child: Text(
-                                                            'SLA vencido',
-                                                            style:
-                                                                Theme.of(context)
-                                                                    .textTheme
-                                                                    .labelSmall
-                                                                    ?.copyWith(
-                                                                      color: tokens
-                                                                          .danger,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w700,
-                                                                    ),
-                                                          ),
-                                                        ),
-                                                    ],
-                                                  ),
-                                                  const SizedBox(height: 6),
-                                                  Text(
-                                                    occ.title,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .titleMedium,
-                                                  ),
-                                                  const SizedBox(height: 2),
-                                                  Text(
-                                                    '${occ.normalizedAddress} • ${AppFormatters.integer(occ.supportCount)} apoio(s)',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall
-                                                        ?.tabular,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Icon(
-                                              LucideIcons.chevronRight,
-                                              size: 20,
-                                              color: tokens.textMuted,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 10),
-                              ],
                             ],
                           );
                         },
@@ -585,15 +524,250 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
   }
 }
 
+class _AnalyticsFilterStrip extends StatelessWidget {
+  const _AnalyticsFilterStrip({
+    required this.selectedPeriod,
+    required this.selectedDepartmentId,
+    required this.departments,
+    required this.onSelectPeriod,
+    required this.onSelectDepartment,
+  });
+
+  final AnalyticsPeriod selectedPeriod;
+  final String? selectedDepartmentId;
+  final List<Department> departments;
+  final ValueChanged<AnalyticsPeriod> onSelectPeriod;
+  final ValueChanged<String?> onSelectDepartment;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 10,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Icon(LucideIcons.calendar, size: 16, color: tokens.textSecondary),
+              Text(
+                'Período:',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+              for (final period in AnalyticsPeriod.values)
+                ChoiceChip(
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  label: Text(period.shortLabel),
+                  selected: selectedPeriod == period,
+                  onSelected: (_) {
+                    HapticFeedback.selectionClick();
+                    onSelectPeriod(period);
+                  },
+                ),
+            ],
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 220, maxWidth: 320),
+            child: DropdownButtonFormField<String?>(
+              initialValue: selectedDepartmentId,
+              isExpanded: true,
+              isDense: true,
+              decoration: const InputDecoration(
+                labelText: 'Filtrar por secretaria',
+                prefixIcon: Icon(LucideIcons.building2, size: 16),
+              ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('Todas as secretarias'),
+                ),
+                for (final dept in departments)
+                  DropdownMenuItem<String?>(
+                    value: dept.id,
+                    child: Text(
+                      '${dept.acronym} • ${dept.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: onSelectDepartment,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SlaWatchlistCard extends StatelessWidget {
+  const _SlaWatchlistCard({
+    required this.items,
+    required this.categories,
+    required this.onOpenItem,
+  });
+
+  final List<Occurrence> items;
+  final List<OccurrenceCategory> categories;
+  final ValueChanged<Occurrence> onOpenItem;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Radar preventivo de SLA',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  Text(
+                    'Solicitações abertas ordenadas pelo prazo mais crítico',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            Builder(
+              builder: (context) {
+                final occ = items[i];
+                final cat = categories.firstWhere(
+                  (c) => c.id == occ.categoryId,
+                  orElse: () => categories.first,
+                );
+                final overdue = occ.isSlaOverdue;
+                final remaining = occ.slaDueAt.difference(DateTime.now());
+                final slaText = overdue
+                    ? 'Vencido há ${remaining.inHours.abs()}h'
+                    : remaining.inHours < 24
+                        ? 'Vence em ${remaining.inHours.clamp(1, 24)}h'
+                        : 'Vence em ${remaining.inDays}d';
+
+                return AppPressable(
+                  borderRadius: 14,
+                  semanticLabel:
+                      'Abrir ${occ.protocol}: ${occ.title}. $slaText. Prioridade ${occ.priority.label}.',
+                  onTap: () => onOpenItem(occ),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: overdue ? tokens.dangerBg : tokens.surfaceMuted,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: overdue
+                            ? tokens.danger.withValues(alpha: 0.35)
+                            : tokens.borderSubtle,
+                      ),
+                    ),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(cat.iconData, size: 17, color: cat.color),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${occ.protocol} • ${occ.title}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  Text(
+                                    '${occ.normalizedAddress} • ${occ.status.label}',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            PriorityBadge(priority: occ.priority),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: overdue
+                                    ? tokens.danger
+                                    : tokens.warningBg,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                slaText,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.tabular
+                                    .copyWith(
+                                      color: overdue
+                                          ? Colors.white
+                                          : tokens.warning,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _OperationalPipelineCard extends StatelessWidget {
   const _OperationalPipelineCard({
-    required this.metrics,
+    required this.snap,
     required this.awaitingValidationWo,
     required this.onOpenTriage,
     required this.onOpenWorkOrders,
   });
 
-  final DashboardMetrics metrics;
+  final AnalyticsSnapshot snap;
   final int awaitingValidationWo;
   final VoidCallback onOpenTriage;
   final VoidCallback onOpenWorkOrders;
@@ -602,9 +776,9 @@ class _OperationalPipelineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final primary = Theme.of(context).colorScheme.primary;
-    final triageCount = metrics.newCount + metrics.inTriage;
-    final fieldCount = metrics.inExecution + metrics.awaitingSector;
-    final doneCount = metrics.resolved;
+    final triageCount = snap.inTriageCount;
+    final fieldCount = snap.inExecutionCount;
+    final doneCount = snap.resolvedCount;
     final sum = (triageCount + fieldCount + awaitingValidationWo + doneCount)
         .clamp(1, 999999);
 
@@ -639,40 +813,34 @@ class _OperationalPipelineCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Fluxo operacional em tempo real',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Distribuição das demandas da entrada à validação final',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Semantics(
+            header: true,
+            child: Text(
+              'Fluxo operacional em tempo real',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Distribuição das demandas da entrada à validação final',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: SizedBox(
-              height: 10,
-              child: Row(
-                children: [
-                  for (final stage in stages)
-                    if (stage.count > 0)
-                      Expanded(
-                        flex: stage.count,
-                        child: Container(color: stage.color),
-                      ),
-                ],
+          ExcludeSemantics(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: SizedBox(
+                height: 10,
+                child: Row(
+                  children: [
+                    for (final stage in stages)
+                      if (stage.count > 0)
+                        Expanded(
+                          flex: stage.count,
+                          child: Container(color: stage.color),
+                        ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -805,21 +973,20 @@ class _PipelineStageButton extends StatelessWidget {
                 Expanded(
                   child: Text(
                     label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            Row(
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   AppFormatters.integer(count),
                   style: Theme.of(context).textTheme.titleLarge?.tabular,
                 ),
-                const SizedBox(width: 6),
                 Text(
                   '($pct%)',
                   style: Theme.of(context).textTheme.labelSmall?.tabular.copyWith(
@@ -906,7 +1073,9 @@ class _KpiCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: isDark ? tokens.surfaceMuted : accent.withValues(alpha: 0.11),
+                    color: isDark
+                        ? tokens.surfaceMuted
+                        : accent.withValues(alpha: 0.11),
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Text(
@@ -926,79 +1095,6 @@ class _KpiCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _BreakdownCard extends StatelessWidget {
-  const _BreakdownCard({
-    required this.title,
-    required this.subtitle,
-    required this.data,
-    required this.total,
-    required this.accent,
-  });
-
-  final String title;
-  final String subtitle;
-  final Map<String, int> data;
-  final int total;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final entries = data.entries.toList(growable: false)
-      ..sort((a, b) => b.value.compareTo(a.value));
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 2),
-          Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 14),
-          if (entries.isEmpty)
-            const Text('Sem registros suficientes neste recorte.')
-          else
-            for (final entry in entries.take(6)) ...[
-              Builder(
-                builder: (context) {
-                  final pct = ((entry.value / total) * 100).round();
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          entry.key,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${AppFormatters.integer(entry.value)} · $pct%',
-                        style: Theme.of(context).textTheme.labelMedium?.tabular,
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: (entry.value / total).clamp(0.06, 1.0),
-                  minHeight: 8,
-                  backgroundColor: tokens.surfaceMuted,
-                  valueColor: AlwaysStoppedAnimation<Color>(accent),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-        ],
       ),
     );
   }

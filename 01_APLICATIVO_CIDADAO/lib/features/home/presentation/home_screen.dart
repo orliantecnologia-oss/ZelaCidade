@@ -153,6 +153,75 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     context.push('/report');
   }
 
+  Future<void> _openTransparencySheet(
+    BuildContext context,
+    AnalyticsSnapshot snap,
+    String cityName,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          4,
+          20,
+          MediaQuery.viewPaddingOf(ctx).bottom + 24,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Transparência Pública • $cityName',
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Indicadores abertos dos últimos 30 dias sem ocultamento de demandas.',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
+                ZelaDonutChart(
+                  slices: snap.categorySlices,
+                  title: 'Demandas por tema na cidade',
+                  subtitle: '${snap.resolvedCount} concluída(s) de ${snap.totalCount}',
+                ),
+                const SizedBox(height: 12),
+                ZelaHorizontalComparisonChart(
+                  title: 'Bairros com maior participação',
+                  subtitle: 'Registros e apoios dos moradores',
+                  items: [
+                    for (final n in snap.neighborhoodRanking.take(5))
+                      ComparisonBarItem(
+                        id: n.id,
+                        label: n.name,
+                        sublabel:
+                            '${n.resolved} resolvida(s) • ${n.supportSum} apoio(s)',
+                        primaryValue: n.total.toDouble(),
+                        maxValue: snap.neighborhoodRanking.isEmpty
+                            ? 1.0
+                            : snap.neighborhoodRanking.first.total.toDouble(),
+                        trailingLabel: '${n.total} registro(s)',
+                        color: Theme.of(ctx).colorScheme.primary,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<int>(tabReselectProvider, (_, _) {
@@ -172,6 +241,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final muniAsync = ref.watch(activeMunicipalityProvider);
     final announcementsAsync = ref.watch(announcementsProvider);
     final occurrencesAsync = ref.watch(allOccurrencesProvider);
+    final snap = ref.watch(analyticsSnapshotProvider).asData?.value;
+    final preferredNbId = ref.watch(preferredNeighborhoodProvider);
     final categories =
         ref.watch(categoriesProvider).asData?.value ?? const <OccurrenceCategory>[];
     final neighborhoods =
@@ -239,9 +310,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           onTrackProtocol: () => _openProtocolSearch(context),
                           onHelp: () => context.push('/help'),
                         ),
+                        if (snap != null) ...[
+                          const SizedBox(height: 16),
+                          _TransparencyPulseCard(
+                            snap: snap,
+                            cityName: muniAsync.asData?.value.name ?? 'Itaperuna',
+                            onTap: () => _openTransparencySheet(
+                              context,
+                              snap,
+                              muniAsync.asData?.value.name ?? 'Itaperuna',
+                            ),
+                          ),
+                        ],
+                        if (snap != null && snap.resolvedShowcase.isNotEmpty) ...[
+                          const SizedBox(height: 22),
+                          _SectionHeader(
+                            title: 'Entregas na cidade (Antes e Depois)',
+                            actionLabel: 'Mapa',
+                            onAction: () => context.go('/map'),
+                          ),
+                          const SizedBox(height: 10),
+                          _ResolvedShowcaseCarousel(
+                            items: snap.resolvedShowcase,
+                            onTapItem: (occ) =>
+                                context.push('/occurrences/${occ.id}'),
+                          ),
+                        ],
                         const SizedBox(height: 24),
                         _SectionHeader(
-                          title: 'Ocorrências recentes',
+                          title: preferredNbId != null
+                              ? 'Ocorrências recentes (Meu bairro em destaque)'
+                              : 'Ocorrências recentes',
                           actionLabel: 'Ver todas',
                           onAction: () => context.go('/map'),
                         ),
@@ -255,10 +354,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ref.read(dataRevisionProvider.notifier).bump(),
                           ),
                           data: (list) {
-                            final visible = list
+                            final publicList = list
                                 .where((o) => o.isPublic && !o.moderationHidden)
-                                .take(4)
-                                .toList(growable: false);
+                                .toList();
+                            if (preferredNbId != null) {
+                              publicList.sort((a, b) {
+                                final aPref = a.neighborhoodId == preferredNbId ? 0 : 1;
+                                final bPref = b.neighborhoodId == preferredNbId ? 0 : 1;
+                                if (aPref != bPref) return aPref.compareTo(bPref);
+                                return b.updatedAt.compareTo(a.updatedAt);
+                              });
+                            }
+                            final visible =
+                                publicList.take(4).toList(growable: false);
                             if (visible.isEmpty) {
                               return AppEmptyState(
                                 title: 'Nenhuma ocorrência registrada ainda',
@@ -1028,6 +1136,193 @@ class _RecentOccurrenceCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _TransparencyPulseCard extends StatelessWidget {
+  const _TransparencyPulseCard({
+    required this.snap,
+    required this.cityName,
+    required this.onTap,
+  });
+
+  final AnalyticsSnapshot snap;
+  final String cityName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final primary = Theme.of(context).colorScheme.primary;
+    return AppPressable(
+      borderRadius: 18,
+      semanticLabel:
+          'Pulso de transparência em $cityName: ${snap.resolvedCount} demandas resolvidas, média de ${AppFormatters.decimal(snap.avgResolutionHours)} horas, nota ${AppFormatters.decimal(snap.satisfactionAverage)} de 5. Toque para ver gráficos.',
+      onTap: onTap,
+      child: AppCard(
+        backgroundColor: tokens.civicTint,
+        borderColor: tokens.civicBorder,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: tokens.primarySoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(LucideIcons.barChart3, size: 20, color: primary),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Pulso de $cityName • Transparência',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(color: primary),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${snap.resolvedCount} resolvida(s) • Média ${AppFormatters.decimal(snap.avgResolutionHours)}h • Nota ${AppFormatters.decimal(snap.satisfactionAverage)}/5',
+                    style: Theme.of(context).textTheme.bodySmall?.tabular,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(LucideIcons.chevronRight, size: 18, color: primary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ResolvedShowcaseCarousel extends StatelessWidget {
+  const _ResolvedShowcaseCarousel({
+    required this.items,
+    required this.onTapItem,
+  });
+
+  final List<ResolvedShowcaseItem> items;
+  final ValueChanged<Occurrence> onTapItem;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            SizedBox(
+              width: 280,
+              child: Builder(
+                builder: (context) {
+                  final item = items[i];
+                  return AppPressable(
+                    borderRadius: 18,
+                    semanticLabel:
+                        'Solução concluída: ${item.occurrence.title} em ${item.neighborhoodName}',
+                    onTap: () => onTapItem(item.occurrence),
+                    child: AppCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (item.beforeAttachment != null &&
+                              item.afterAttachment != null)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: AppAttachmentPreview(
+                                    attachment: item.beforeAttachment!,
+                                    aspectRatio: 4 / 3,
+                                    borderRadius: 10,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: AppAttachmentPreview(
+                                    attachment: item.afterAttachment!,
+                                    aspectRatio: 4 / 3,
+                                    borderRadius: 10,
+                                  ),
+                                ),
+                              ],
+                            )
+                          else if (item.afterAttachment != null ||
+                              item.beforeAttachment != null)
+                            AppAttachmentPreview(
+                              attachment: (item.afterAttachment ??
+                                  item.beforeAttachment)!,
+                              aspectRatio: 16 / 9,
+                              borderRadius: 10,
+                            ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.successBg,
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  'Resolvida',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        color: tokens.success,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                              ),
+                              Text(
+                                item.neighborhoodName,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            item.occurrence.title,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          if ((item.workOrder?.completionNotes ?? '')
+                              .isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              item.workOrder!.completionNotes!,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

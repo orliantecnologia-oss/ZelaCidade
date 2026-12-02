@@ -742,6 +742,88 @@ class _OccurrenceDetailScreenState
                                   : 'Apoiar (${AppFormatters.integer(occ.supportCount)})',
                             ),
                           ),
+                        const SizedBox(height: 10),
+                        Builder(
+                          builder: (context) {
+                            final isFollowing = ref
+                                .watch(followedOccurrencesProvider)
+                                .contains(occ.id);
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(48, 48),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    onPressed: () async {
+                                      final res = await ref
+                                          .read(zelaRepositoryProvider)
+                                          .toggleFollowOccurrence(occ.id);
+                                      if (!context.mounted) return;
+                                      ref
+                                          .read(dataRevisionProvider.notifier)
+                                          .bump();
+                                      final followingNow =
+                                          res is AppSuccess<bool> && res.value;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            followingNow
+                                                ? 'Você está seguindo atualizações de ${occ.protocol}.'
+                                                : 'Notificações de ${occ.protocol} desativadas.',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: Icon(
+                                      isFollowing
+                                          ? LucideIcons.bellRing
+                                          : LucideIcons.bell,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      isFollowing ? 'Seguindo' : 'Seguir',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(48, 48),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    onPressed: () async {
+                                      final text =
+                                          '${occ.protocol} • ${occ.title}\nBairro: ${nb.name} • Status: ${occ.status.label}\nAcompanhe no ZelaCidade: https://zelacidade-three.vercel.app';
+                                      await Clipboard.setData(
+                                        ClipboardData(text: text),
+                                      );
+                                      if (!context.mounted) return;
+                                      await HapticFeedback.selectionClick();
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Resumo copiado para compartilhar no WhatsApp.',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      LucideIcons.share2,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Compartilhar'),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
                         if (occ.status.isTerminal) ...[
                           const SizedBox(height: 10),
                           OutlinedButton.icon(

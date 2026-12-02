@@ -26,11 +26,150 @@ class _OccurrencesTriageScreenState
   bool _onlyOverdue = false;
   bool _onlyAiPending = false;
   bool _onlyAwaitingTriage = false;
+  bool _kanbanMode = false;
+  bool _selectionMode = false;
+  final Set<String> _selectedIds = <String>{};
 
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _openBulkTriageDialog(
+    List<Department> departments,
+  ) async {
+    var status = OccurrenceStatus.forwarded;
+    var priority = OccurrencePriority.high;
+    var deptId = departments.isNotEmpty ? departments.first.id : null;
+    final reasonCtrl = TextEditingController(
+      text: 'Encaminhamento em lote para atendimento setorial.',
+    );
+    String? errorText;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: Text('Triagem em lote (${_selectedIds.length} itens)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<OccurrenceStatus>(
+                initialValue: status,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Novo status'),
+                items: [
+                  for (final s in const [
+                    OccurrenceStatus.inTriage,
+                    OccurrenceStatus.forwarded,
+                    OccurrenceStatus.scheduled,
+                    OccurrenceStatus.inExecution,
+                    OccurrenceStatus.resolved,
+                  ])
+                    DropdownMenuItem(value: s, child: Text(s.label)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => status = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<OccurrencePriority>(
+                initialValue: priority,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Prioridade'),
+                items: [
+                  for (final p in OccurrencePriority.values)
+                    DropdownMenuItem(value: p, child: Text(p.label)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => priority = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String?>(
+                initialValue: deptId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Secretaria'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Manter secretaria atual'),
+                  ),
+                  for (final d in departments)
+                    DropdownMenuItem<String?>(
+                      value: d.id,
+                      child: Text('${d.acronym} • ${d.name}'),
+                    ),
+                ],
+                onChanged: (v) => setDialogState(() => deptId = v),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: reasonCtrl,
+                maxLines: 2,
+                onChanged: (_) {
+                  if (errorText != null) setDialogState(() => errorText = null);
+                },
+                decoration: InputDecoration(
+                  labelText: 'Justificativa operacional (obrigatória)',
+                  errorText: errorText,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (reasonCtrl.text.trim().length < 5) {
+                  setDialogState(
+                    () => errorText = 'Informe uma justificativa (mín. 5 caracteres).',
+                  );
+                  return;
+                }
+                Navigator.of(dCtx).pop(true);
+              },
+              child: const Text('Aplicar em lote'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    final res = await ref.read(zelaRepositoryProvider).bulkTriageOccurrences(
+          occurrenceIds: _selectedIds.toList(growable: false),
+          newStatus: status,
+          priority: priority,
+          departmentId: deptId,
+          reason: reason,
+        );
+    if (!mounted) return;
+    if (res is AppSuccess<int>) {
+      setState(() {
+        _selectedIds.clear();
+        _selectionMode = false;
+      });
+      ref.read(dataRevisionProvider.notifier).bump();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${res.value} ocorrência(s) atualizada(s) em lote para ${status.label}.',
+          ),
+        ),
+      );
+    } else if (res is AppError<int>) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.failure.message)),
+      );
+    }
   }
 
   @override
@@ -63,6 +202,41 @@ class _OccurrencesTriageScreenState
                       subtitle:
                           'Classifique, avalie duplicidades, revise sugestões e encaminhe aos setores responsáveis.',
                       actions: [
+                        FilterChip(
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          avatar: Icon(
+                            _kanbanMode ? LucideIcons.list : LucideIcons.layoutGrid,
+                            size: 15,
+                          ),
+                          label: Text(_kanbanMode ? 'Modo Lista' : 'Modo Kanban'),
+                          selected: _kanbanMode,
+                          onSelected: (v) {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _kanbanMode = v;
+                              if (v) {
+                                _selectionMode = false;
+                                _selectedIds.clear();
+                              }
+                            });
+                          },
+                        ),
+                        if (!_kanbanMode)
+                          FilterChip(
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            avatar: const Icon(LucideIcons.checkSquare, size: 15),
+                            label: Text(
+                              _selectionMode ? 'Sair da seleção' : 'Ação em lote',
+                            ),
+                            selected: _selectionMode,
+                            onSelected: (v) {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _selectionMode = v;
+                                if (!v) _selectedIds.clear();
+                              });
+                            },
+                          ),
                         OutlinedButton.icon(
                           onPressed: () {
                             HapticFeedback.selectionClick();
@@ -411,12 +585,52 @@ class _OccurrencesTriageScreenState
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    '${AppFormatters.integer(filtered.length)} ocorrência(s) encontrada(s)',
-                    style: Theme.of(context).textTheme.titleSmall?.tabular,
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Semantics(
+                        container: true,
+                        liveRegion: true,
+                        child: Text(
+                          '${AppFormatters.integer(filtered.length)} ocorrência(s) encontrada(s)',
+                          style: Theme.of(context).textTheme.titleSmall?.tabular,
+                        ),
+                      ),
+                      if (_selectionMode && _selectedIds.isNotEmpty)
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () =>
+                                  _openBulkTriageDialog(departments),
+                              icon: const Icon(LucideIcons.send, size: 15),
+                              label: Text(
+                                'Triagem em lote (${_selectedIds.length})',
+                              ),
+                            ),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  setState(() => _selectedIds.clear()),
+                              child: const Text('Desmarcar'),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 10),
-                  for (final occ in filtered) ...[
+                  if (_kanbanMode)
+                    _TriageKanbanBoard(
+                      occurrences: filtered,
+                      categories: categories,
+                      neighborhoods: neighborhoods,
+                      onOpen: (occ) => context.push('/occurrences/${occ.id}'),
+                    )
+                  else
+                    for (final occ in filtered) ...[
                     Builder(
                       builder: (context) {
                         final cat = categories.firstWhere(
@@ -434,19 +648,52 @@ class _OccurrencesTriageScreenState
 
                         final thumbSize =
                             MediaQuery.sizeOf(context).width < 520 ? 52.0 : 68.0;
+                        final isSelected = _selectedIds.contains(occ.id);
 
                         return AppPressable(
                           key: ValueKey(occ.id),
-                          semanticLabel:
-                              'Inspecionar ${occ.protocol}: ${occ.title}. Status: ${occ.status.label}. Prioridade: ${occ.priority.label}. Categoria: ${cat.name}. Bairro ${nb.name}. Setor: ${dept?.acronym ?? 'Triagem inicial'}. Apoios: ${occ.supportCount}.${occ.isSlaOverdue ? ' SLA vencido.' : ''}',
+                          selected: _selectionMode ? isSelected : null,
+                          semanticLabel: _selectionMode
+                              ? '${isSelected ? 'Selecionada' : 'Não selecionada'}: ${occ.protocol} ${occ.title}'
+                              : 'Inspecionar ${occ.protocol}: ${occ.title}. Status: ${occ.status.label}. Prioridade: ${occ.priority.label}. Categoria: ${cat.name}. Bairro ${nb.name}. Setor: ${dept?.acronym ?? 'Triagem inicial'}. Apoios: ${occ.supportCount}.${occ.isSlaOverdue ? ' SLA vencido.' : ''}',
                           onTap: () {
                             HapticFeedback.lightImpact();
-                            context.push('/occurrences/${occ.id}');
+                            if (_selectionMode) {
+                              setState(() {
+                                if (isSelected) {
+                                  _selectedIds.remove(occ.id);
+                                } else {
+                                  _selectedIds.add(occ.id);
+                                }
+                              });
+                            } else {
+                              context.push('/occurrences/${occ.id}');
+                            }
                           },
                           child: AppCard(
+                            borderColor: isSelected
+                                ? Theme.of(context).colorScheme.primary
+                                : null,
+                            backgroundColor:
+                                isSelected ? tokens.civicTint : null,
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (_selectionMode) ...[
+                                  Checkbox(
+                                    value: isSelected,
+                                    onChanged: (_) {
+                                      setState(() {
+                                        if (isSelected) {
+                                          _selectedIds.remove(occ.id);
+                                        } else {
+                                          _selectedIds.add(occ.id);
+                                        }
+                                      });
+                                    },
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
                                 if (occ.attachments.isNotEmpty)
                                   SizedBox(
                                     width: thumbSize,
@@ -622,40 +869,40 @@ class _TriageQueuePill extends StatelessWidget {
     final primary = theme.colorScheme.primary;
     final onPrimary = theme.colorScheme.onPrimary;
 
-    return Semantics(
+    return AppPressable(
+      minSize: 48,
+      borderRadius: 13,
+      haptic: false,
       selected: selected,
-      child: AppPressable(
-        minSize: 48,
-        borderRadius: 13,
-        haptic: false,
-        semanticLabel: '$label ($count)',
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
+      semanticLabel: '$label ($count)',
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? (isDark ? tokens.primarySoft : tokens.surfaceElevated)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(
             color: selected
-                ? (isDark ? tokens.primarySoft : tokens.surfaceElevated)
+                ? primary.withValues(alpha: isDark ? 0.65 : 0.35)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(
-              color: selected
-                  ? primary.withValues(alpha: isDark ? 0.65 : 0.35)
-                  : Colors.transparent,
-            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
-                ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
               ),
-              const SizedBox(width: 7),
-              Text(
+            ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
                 label,
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: selected
@@ -664,26 +911,224 @@ class _TriageQueuePill extends StatelessWidget {
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 7),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? primary
-                      : (isDark ? tokens.surfaceElevated : tokens.borderSubtle),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  AppFormatters.integer(count),
-                  style: theme.textTheme.labelSmall?.tabular.copyWith(
-                    color: selected ? onPrimary : tokens.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
+            ),
+            const SizedBox(width: 7),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: selected
+                    ? primary
+                    : (isDark ? tokens.surfaceElevated : tokens.borderSubtle),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                AppFormatters.integer(count),
+                style: theme.textTheme.labelSmall?.tabular.copyWith(
+                  color: selected ? onPrimary : tokens.textPrimary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+class _TriageKanbanBoard extends StatelessWidget {
+  const _TriageKanbanBoard({
+    required this.occurrences,
+    required this.categories,
+    required this.neighborhoods,
+    required this.onOpen,
+  });
+
+  final List<Occurrence> occurrences;
+  final List<OccurrenceCategory> categories;
+  final List<Neighborhood> neighborhoods;
+  final ValueChanged<Occurrence> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final primary = Theme.of(context).colorScheme.primary;
+
+    final columns = [
+      (
+        title: 'Entrada & Triagem',
+        color: primary,
+        items: occurrences
+            .where(
+              (o) =>
+                  o.status == OccurrenceStatus.received ||
+                  o.status == OccurrenceStatus.inTriage ||
+                  o.status == OccurrenceStatus.awaitingInfo,
+            )
+            .toList(),
+      ),
+      (
+        title: 'Encaminhadas / Agend.',
+        color: tokens.info,
+        items: occurrences
+            .where(
+              (o) =>
+                  o.status == OccurrenceStatus.forwarded ||
+                  o.status == OccurrenceStatus.inAnalysis ||
+                  o.status == OccurrenceStatus.scheduled,
+            )
+            .toList(),
+      ),
+      (
+        title: 'Em Campo / Suspensas',
+        color: tokens.warning,
+        items: occurrences
+            .where(
+              (o) =>
+                  o.status == OccurrenceStatus.inExecution ||
+                  o.status == OccurrenceStatus.suspended ||
+                  o.status == OccurrenceStatus.reopened,
+            )
+            .toList(),
+      ),
+      (
+        title: 'Finalizadas',
+        color: tokens.success,
+        items: occurrences.where((o) => o.status.isTerminal).toList(),
+      ),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var c = 0; c < columns.length; c++) ...[
+            if (c > 0) const SizedBox(width: 12),
+            SizedBox(
+              width: 310,
+              child: AppCard(
+                backgroundColor: tokens.surfaceMuted,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: columns[c].color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              columns[c].title,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.surfaceElevated,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            '${columns[c].items.length}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.tabular,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (columns[c].items.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Text(
+                          'Nenhum item nesta etapa',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      )
+                    else
+                      for (final occ in columns[c].items) ...[
+                        Builder(
+                          builder: (context) {
+                            final nb = neighborhoods.firstWhere(
+                              (n) => n.id == occ.neighborhoodId,
+                              orElse: () => neighborhoods.first,
+                            );
+                            final cat = categories.firstWhere(
+                              (ct) => ct.id == occ.categoryId,
+                              orElse: () => categories.first,
+                            );
+                            return AppPressable(
+                              borderRadius: 14,
+                              semanticLabel:
+                                  '${occ.protocol}: ${occ.title}, ${occ.priority.label}, ${nb.name}',
+                              onTap: () => onOpen(occ),
+                              child: AppCard(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      children: [
+                                        Text(
+                                          occ.protocol,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.tabular,
+                                        ),
+                                        PriorityBadge(priority: occ.priority),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      occ.title,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${cat.name} • ${nb.name}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

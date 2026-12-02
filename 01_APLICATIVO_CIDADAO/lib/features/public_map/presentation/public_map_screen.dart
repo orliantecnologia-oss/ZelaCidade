@@ -7,6 +7,8 @@ import 'package:zela_core/zela_core.dart';
 
 enum _MapStatusFilter { all, open, inProgress, resolved }
 
+enum _MapSortOrder { recent, mostSupported, myNeighborhood }
+
 /// Tela de Mapa Público — Direção Visual Light / Itaperuna:
 /// Filtros em pílulas horizontais (Todas, Em aberto, Em andamento, Concluídas),
 /// mapa limpo com pinos gota Azul/Amarelo/Verde, botão GPS circular flutuante
@@ -21,6 +23,7 @@ class PublicMapScreen extends ConsumerStatefulWidget {
 class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
   final _searchCtrl = TextEditingController();
   _MapStatusFilter _statusFilter = _MapStatusFilter.all;
+  _MapSortOrder _sortOrder = _MapSortOrder.recent;
   String? _selectedCategoryId;
   String? _selectedNeighborhoodId;
   bool _showFiltersDrawer = false;
@@ -318,8 +321,27 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
                 .where((o) => o.status == OccurrenceStatus.resolved)
                 .length;
 
+            final preferredNbId = ref.watch(preferredNeighborhoodProvider);
             final filtered =
-                scoped.where(_matchesStatus).toList(growable: false);
+                scoped.where(_matchesStatus).toList(growable: false)
+                  ..sort((a, b) {
+                    switch (_sortOrder) {
+                      case _MapSortOrder.mostSupported:
+                        final cmp = b.supportCount.compareTo(a.supportCount);
+                        return cmp != 0
+                            ? cmp
+                            : b.updatedAt.compareTo(a.updatedAt);
+                      case _MapSortOrder.myNeighborhood:
+                        if (preferredNbId != null) {
+                          final ap = a.neighborhoodId == preferredNbId ? 0 : 1;
+                          final bp = b.neighborhoodId == preferredNbId ? 0 : 1;
+                          if (ap != bp) return ap.compareTo(bp);
+                        }
+                        return b.updatedAt.compareTo(a.updatedAt);
+                      case _MapSortOrder.recent:
+                        return b.updatedAt.compareTo(a.updatedAt);
+                    }
+                  });
 
             return Column(
               children: [
@@ -545,6 +567,46 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
                                   ],
                                 ),
                                 const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    ChoiceChip(
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      label: const Text('Mais recentes'),
+                                      selected:
+                                          _sortOrder == _MapSortOrder.recent,
+                                      onSelected: (_) => setState(
+                                        () => _sortOrder = _MapSortOrder.recent,
+                                      ),
+                                    ),
+                                    ChoiceChip(
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      label: const Text('Mais apoiadas'),
+                                      selected: _sortOrder ==
+                                          _MapSortOrder.mostSupported,
+                                      onSelected: (_) => setState(
+                                        () => _sortOrder =
+                                            _MapSortOrder.mostSupported,
+                                      ),
+                                    ),
+                                    if (preferredNbId != null)
+                                      ChoiceChip(
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                        label: const Text('Meu bairro primeiro'),
+                                        selected: _sortOrder ==
+                                            _MapSortOrder.myNeighborhood,
+                                        onSelected: (_) => setState(
+                                          () => _sortOrder =
+                                              _MapSortOrder.myNeighborhood,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
                                 if (filtered.isEmpty)
                                   AppEmptyState(
                                     title: 'Nenhum registro com estes filtros',
