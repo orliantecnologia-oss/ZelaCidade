@@ -550,6 +550,7 @@ class _SegmentButton extends StatelessWidget {
     final tokens = context.tokens;
     return AppPressable(
       onTap: onTap,
+      selected: selected,
       semanticLabel: label,
       minSize: 48,
       child: AnimatedContainer(
@@ -573,8 +574,6 @@ class _SegmentButton extends StatelessWidget {
         ),
         child: Text(
           label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
@@ -595,27 +594,31 @@ class _ErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: tokens.dangerBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tokens.danger.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(LucideIcons.triangleAlert, size: 18, color: tokens.danger),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: tokens.danger, fontWeight: FontWeight.w600),
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: tokens.dangerBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: tokens.danger.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          children: [
+            Icon(LucideIcons.triangleAlert, size: 18, color: tokens.danger),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: tokens.danger, fontWeight: FontWeight.w600),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -112,6 +112,9 @@ class _CatalogAndConfigScreenState
                     AppStatusFilterBar<int>(
                       padding: EdgeInsets.zero,
                       selectedValue: _activeTab,
+                      semanticActionPrefix: 'Abrir aba',
+                      activeSuffix: 'aba ativa',
+                      itemUnitLabel: 'item(ns)',
                       onSelected: (index) => setState(() => _activeTab = index),
                       segments: [
                         AppFilterSegment(
@@ -408,6 +411,7 @@ class _CatalogAndConfigScreenState
                   children: [
                     for (final mode in TenantInstitutionalMode.values)
                       ChoiceChip(
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
                         label: Text(mode.shortBadge),
                         selected: muni.institutionalMode == mode,
                         onSelected: (_) async {

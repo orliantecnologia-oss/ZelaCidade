@@ -46,10 +46,12 @@ class _HelpAndLegalScreenState extends State<HelpAndLegalScreen>
           title: const Text('Ajuda e transparência'),
           bottom: TabBar(
             controller: _tabController,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: const [
-              Tab(text: 'Ajuda & Contato'),
-              Tab(text: 'Termos de Uso'),
-              Tab(text: 'Privacidade LGPD'),
+              Tab(height: 48, text: 'Ajuda & Contato'),
+              Tab(height: 48, text: 'Termos de Uso'),
+              Tab(height: 48, text: 'Privacidade LGPD'),
             ],
           ),
         ),

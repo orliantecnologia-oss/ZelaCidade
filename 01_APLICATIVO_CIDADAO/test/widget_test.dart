@@ -7,8 +7,13 @@ import 'package:zela_core/zela_core.dart';
 
 import 'package:zela_cidadao/features/auth/presentation/auth_screen.dart';
 import 'package:zela_cidadao/features/home/presentation/home_screen.dart';
+import 'package:zela_cidadao/features/notifications/presentation/announcements_screen.dart';
+import 'package:zela_cidadao/features/notifications/presentation/notifications_screen.dart';
+import 'package:zela_cidadao/features/occurrences/presentation/my_requests_screen.dart';
 import 'package:zela_cidadao/features/occurrences/presentation/occurrence_detail_screen.dart';
 import 'package:zela_cidadao/features/onboarding/presentation/welcome_screen.dart';
+import 'package:zela_cidadao/features/profile/presentation/help_and_legal_screen.dart';
+import 'package:zela_cidadao/features/profile/presentation/profile_screen.dart';
 import 'package:zela_cidadao/features/public_map/presentation/public_map_screen.dart';
 import 'package:zela_cidadao/features/report/presentation/report_occurrence_screen.dart';
 
@@ -181,6 +186,51 @@ void main() {
       tester: tester,
       name: 'citizen_detail',
       builder: () => const OccurrenceDetailScreen(occurrenceId: 'occ-1'),
+    );
+  });
+
+  testWidgets('A11y Gate: Minhas Solicitações', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_requests',
+      captureGoldens: false,
+      builder: () => const MyRequestsScreen(),
+    );
+  });
+
+  testWidgets('A11y Gate: Notificações', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_notifications',
+      captureGoldens: false,
+      builder: () => const NotificationsScreen(),
+    );
+  });
+
+  testWidgets('A11y Gate: Comunicados', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_announcements',
+      captureGoldens: false,
+      builder: () => const AnnouncementsScreen(),
+    );
+  });
+
+  testWidgets('A11y Gate: Perfil', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_profile',
+      captureGoldens: false,
+      builder: () => const ProfileScreen(),
+    );
+  });
+
+  testWidgets('A11y Gate: Ajuda e Legal', (tester) async {
+    await _verifyScreen(
+      tester: tester,
+      name: 'citizen_help_legal',
+      captureGoldens: false,
+      builder: () => const HelpAndLegalScreen(initialTab: 0),
     );
   });
 }

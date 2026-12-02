@@ -43,7 +43,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => Padding(
+      builder: (ctx) => SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
           4,
@@ -56,9 +56,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Editar dados pessoais',
-                style: Theme.of(ctx).textTheme.titleLarge,
+              Semantics(
+                header: true,
+                child: Text(
+                  'Editar dados pessoais',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(

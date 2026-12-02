@@ -36,12 +36,18 @@ class AppStatusFilterBar<T> extends StatelessWidget {
     required this.selectedValue,
     required this.onSelected,
     this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    this.semanticActionPrefix = 'Filtrar por',
+    this.activeSuffix = 'filtro ativo',
+    this.itemUnitLabel = 'ocorrência(s)',
   });
 
   final List<AppFilterSegment<T>> segments;
   final T selectedValue;
   final ValueChanged<T> onSelected;
   final EdgeInsetsGeometry padding;
+  final String semanticActionPrefix;
+  final String activeSuffix;
+  final String itemUnitLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -108,6 +114,9 @@ class AppStatusFilterBar<T> extends StatelessWidget {
                 segment: rowSegments[i],
                 selected: rowSegments[i].value == selectedValue,
                 singleLine: singleRow,
+                semanticActionPrefix: semanticActionPrefix,
+                activeSuffix: activeSuffix,
+                itemUnitLabel: itemUnitLabel,
                 onTap: () {
                   HapticFeedback.selectionClick();
                   onSelected(rowSegments[i].value);
@@ -150,12 +159,18 @@ class _SegmentTile<T> extends StatelessWidget {
     required this.segment,
     required this.selected,
     required this.onTap,
+    required this.semanticActionPrefix,
+    required this.activeSuffix,
+    required this.itemUnitLabel,
     this.singleLine = false,
   });
 
   final AppFilterSegment<T> segment;
   final bool selected;
   final VoidCallback onTap;
+  final String semanticActionPrefix;
+  final String activeSuffix;
+  final String itemUnitLabel;
   final bool singleLine;
 
   @override
@@ -175,21 +190,20 @@ class _SegmentTile<T> extends StatelessWidget {
     final countFg = selected ? onPrimary : tokens.textPrimary;
 
     final semanticText = selected
-        ? '${segment.label}, filtro ativo'
-        : 'Filtrar por ${segment.label}';
+        ? '${segment.label}, $activeSuffix'
+        : '$semanticActionPrefix ${segment.label}';
     final semanticWithCount = segment.count == null
         ? semanticText
-        : '$semanticText, ${segment.count} ocorrência(s)';
+        : '$semanticText, ${segment.count} $itemUnitLabel';
 
-    return Semantics(
+    return AppPressable(
+      minSize: 48,
+      borderRadius: 14,
+      haptic: false,
       selected: selected,
-      child: AppPressable(
-        minSize: 48,
-        borderRadius: 14,
-        haptic: false,
-        semanticLabel: semanticWithCount,
-        onTap: onTap,
-        child: AnimatedContainer(
+      semanticLabel: semanticWithCount,
+      onTap: onTap,
+      child: AnimatedContainer(
           duration:
               reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
@@ -243,8 +257,8 @@ class _SegmentTile<T> extends StatelessWidget {
               Expanded(
                 child: Text(
                   segment.label,
-                  maxLines: singleLine ? 1 : 2,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: singleLine ? 1 : 3,
+                  overflow: singleLine ? TextOverflow.ellipsis : TextOverflow.visible,
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: labelColor,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
@@ -279,7 +293,6 @@ class _SegmentTile<T> extends StatelessWidget {
             ],
           ),
         ),
-      ),
     );
   }
 }

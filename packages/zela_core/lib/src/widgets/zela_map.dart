@@ -130,36 +130,47 @@ class _ZelaMapCanvasState extends State<ZelaMapCanvas> {
           borderRadius: BorderRadius.circular(tokens.cardRadius),
           border: Border.all(color: tokens.borderSubtle),
         ),
-        child: Stack(
-          children: [
-            // Base cartográfica vetorial visível instantaneamente e em modo offline/teste
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _CartographicGridPainter(
-                  isDark: Theme.of(context).brightness == Brightness.dark,
-                  bgColor: Theme.of(context).brightness == Brightness.dark
-                      ? tokens.civicTint
-                      : const Color(0xFFF3F6FA),
-                  roadColor: Theme.of(context).brightness == Brightness.dark
-                      ? tokens.borderSubtle
-                      : Colors.white,
-                  secondaryRoadColor:
-                      Theme.of(context).brightness == Brightness.dark
-                          ? tokens.surfaceMuted
-                          : const Color(0xFFE2E8F0),
-                  riverColor: Theme.of(context).brightness == Brightness.dark
-                      ? tokens.civicBorder
-                      : const Color(0xFFBBDEFB),
-                  labelColor: tokens.textSecondary,
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Stack(
+            children: [
+              // Base cartográfica vetorial visível instantaneamente e em modo offline/teste
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: CustomPaint(
+                    painter: _CartographicGridPainter(
+                      isDark: Theme.of(context).brightness == Brightness.dark,
+                      bgColor: Theme.of(context).brightness == Brightness.dark
+                          ? tokens.civicTint
+                          : const Color(0xFFF3F6FA),
+                      roadColor: Theme.of(context).brightness == Brightness.dark
+                          ? tokens.borderSubtle
+                          : Colors.white,
+                      secondaryRoadColor:
+                          Theme.of(context).brightness == Brightness.dark
+                              ? tokens.surfaceMuted
+                              : const Color(0xFFE2E8F0),
+                      riverColor: Theme.of(context).brightness == Brightness.dark
+                          ? tokens.civicBorder
+                          : const Color(0xFFBBDEFB),
+                      labelColor: tokens.textSecondary,
+                    ),
+                  ),
                 ),
               ),
-            ),
-            Positioned.fill(
-              child: Semantics(
-                label: widget.interactive
-                    ? 'Mapa interativo de ocorrências em Itaperuna'
-                    : 'Mapa da localização da ocorrência',
-                child: FlutterMap(
+              Positioned.fill(
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(3),
+                  child: Semantics(
+                    container: true,
+                    label: widget.interactive
+                        ? 'Mapa interativo de ocorrências em Itaperuna'
+                        : (widget.selectedPin != null
+                            ? 'Mapa com localização da ocorrência em ${widget.selectedPin!.latitude.toStringAsFixed(4)}, ${widget.selectedPin!.longitude.toStringAsFixed(4)}'
+                            : 'Mapa da localização da ocorrência'),
+                    child: ExcludeSemantics(
+                      excluding: !widget.interactive,
+                      child: FlutterMap(
                   mapController: _mapController,
                   options: MapOptions(
                     initialCenter: widget.selectedPin ??
@@ -233,25 +244,30 @@ class _ZelaMapCanvasState extends State<ZelaMapCanvas> {
                 ),
               ),
             ),
+          ),
+        ),
             if (widget.interactive && widget.showZoomControls)
               Positioned(
                 top: 10,
                 right: 10,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _MapControlCircleButton(
-                      icon: LucideIcons.plus,
-                      tooltip: 'Aproximar mapa',
-                      onTap: () => _stepZoom(0.8),
-                    ),
-                    const SizedBox(height: 6),
-                    _MapControlCircleButton(
-                      icon: LucideIcons.minus,
-                      tooltip: 'Afastar mapa',
-                      onTap: () => _stepZoom(-0.8),
-                    ),
-                  ],
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(1),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _MapControlCircleButton(
+                        icon: LucideIcons.plus,
+                        tooltip: 'Aproximar mapa',
+                        onTap: () => _stepZoom(0.8),
+                      ),
+                      const SizedBox(height: 6),
+                      _MapControlCircleButton(
+                        icon: LucideIcons.minus,
+                        tooltip: 'Afastar mapa',
+                        onTap: () => _stepZoom(-0.8),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             if (widget.showPrivacyPill)
@@ -304,32 +320,34 @@ class _ZelaMapCanvasState extends State<ZelaMapCanvas> {
               Positioned(
                 right: 12,
                 bottom: 12,
-                child: Semantics(
-                  button: true,
-                  label: 'Centralizar mapa em Itaperuna',
-                  child: Tooltip(
-                    message: 'Centralizar mapa',
-                    child: InkWell(
-                      onTap: _handleRecenter,
-                      borderRadius: BorderRadius.circular(24),
-                      child: Ink(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: tokens.surfaceElevated,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.14),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(2),
+                  child: Semantics(
+                    button: true,
+                    label: 'Centralizar mapa em Itaperuna',
+                    child: Tooltip(
+                      message: 'Centralizar mapa',
+                      excludeFromSemantics: true,
+                      child: Material(
+                        color: tokens.surfaceElevated,
+                        shape: CircleBorder(
+                          side: BorderSide(color: tokens.borderSubtle),
                         ),
-                        child: Icon(
-                          LucideIcons.navigation,
-                          size: 20,
-                          color: primary,
+                        elevation: 3,
+                        shadowColor: Colors.black.withValues(alpha: 0.14),
+                        child: InkWell(
+                          onTap: _handleRecenter,
+                          customBorder: const CircleBorder(),
+                          focusColor: primary.withValues(alpha: 0.18),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Icon(
+                              LucideIcons.navigation,
+                              size: 20,
+                              color: primary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -339,29 +357,33 @@ class _ZelaMapCanvasState extends State<ZelaMapCanvas> {
           ],
         ),
       ),
+    ),
     );
   }
 
   Marker _buildOccurrenceMarker(BuildContext context, Occurrence occ) {
     final tokens = context.tokens;
-    final primary = Theme.of(context).colorScheme.primary;
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final onPrimary = theme.colorScheme.onPrimary;
     final lat =
         widget.usePublicCoordinates ? occ.publicLatitude : occ.exactLatitude;
     final lng =
         widget.usePublicCoordinates ? occ.publicLongitude : occ.exactLongitude;
 
-    final (Color pinBg, Color glyphColor, bool isResolved) = switch (occ.status) {
-      OccurrenceStatus.resolved => (const Color(0xFF16A34A), Colors.white, true),
+    final (Color pinBg, Color glyphColor, _PinGlyph glyph) = switch (occ.status) {
+      OccurrenceStatus.resolved =>
+        (const Color(0xFF16A34A), Colors.white, _PinGlyph.check),
       OccurrenceStatus.forwarded ||
       OccurrenceStatus.scheduled ||
       OccurrenceStatus.inExecution ||
       OccurrenceStatus.awaitingInfo ||
       OccurrenceStatus.reopened =>
-        (tokens.accentYellow, AppColors.onAccentYellow, false),
+        (tokens.accentYellow, AppColors.onAccentYellow, _PinGlyph.progress),
       OccurrenceStatus.closedWithoutExecution ||
       OccurrenceStatus.suspended =>
-        (const Color(0xFF475569), Colors.white, false),
-      _ => (primary, Colors.white, false),
+        (const Color(0xFF475569), Colors.white, _PinGlyph.closed),
+      _ => (primary, onPrimary, _PinGlyph.open),
     };
 
     final pinVisual = Center(
@@ -370,10 +392,13 @@ class _ZelaMapCanvasState extends State<ZelaMapCanvas> {
         painter: _TeardropMarkerPainter(
           fillColor: pinBg,
           glyphColor: glyphColor,
-          isResolved: isResolved,
+          glyph: glyph,
         ),
       ),
     );
+
+    final markerLabel =
+        'Ocorrência ${occ.protocol}: ${occ.title}, ${occ.status.label}';
 
     return Marker(
       point: LatLng(lat, lng),
@@ -382,16 +407,17 @@ class _ZelaMapCanvasState extends State<ZelaMapCanvas> {
       child: widget.onSelectOccurrence != null
           ? Tooltip(
               message: occ.title,
+              excludeFromSemantics: true,
               child: AppPressable(
                 borderRadius: 24,
                 minSize: 48,
-                semanticLabel: 'Ocorrência ${occ.protocol}: ${occ.title}',
+                semanticLabel: markerLabel,
                 onTap: () => widget.onSelectOccurrence!(occ),
                 child: pinVisual,
               ),
             )
           : Semantics(
-              label: 'Ocorrência ${occ.protocol}: ${occ.title}',
+              label: markerLabel,
               child: ExcludeSemantics(child: pinVisual),
             ),
     );
@@ -412,11 +438,13 @@ class _MapControlCircleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final primary = Theme.of(context).colorScheme.primary;
     return Semantics(
       button: true,
       label: tooltip,
       child: Tooltip(
         message: tooltip,
+        excludeFromSemantics: true,
         child: Material(
           color: tokens.surfaceElevated.withValues(alpha: 0.96),
           shape: CircleBorder(
@@ -427,6 +455,7 @@ class _MapControlCircleButton extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             customBorder: const CircleBorder(),
+            focusColor: primary.withValues(alpha: 0.18),
             child: SizedBox(
               width: 48,
               height: 48,
@@ -439,16 +468,18 @@ class _MapControlCircleButton extends StatelessWidget {
   }
 }
 
+enum _PinGlyph { open, progress, check, closed }
+
 class _TeardropMarkerPainter extends CustomPainter {
   const _TeardropMarkerPainter({
     required this.fillColor,
     required this.glyphColor,
-    required this.isResolved,
+    required this.glyph,
   });
 
   final Color fillColor;
   final Color glyphColor;
-  final bool isResolved;
+  final _PinGlyph glyph;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -503,19 +534,40 @@ class _TeardropMarkerPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    if (isResolved) {
-      final check = ui.Path()
-        ..moveTo(cx - 5, cy + 0.5)
-        ..lineTo(cx - 1.2, cy + 4.2)
-        ..lineTo(cx + 5.5, cy - 3.8);
-      canvas.drawPath(check, glyphPaint);
-    } else {
-      canvas.drawLine(Offset(cx, cy - 5.2), Offset(cx, cy + 0.8), glyphPaint);
-      canvas.drawCircle(
-        Offset(cx, cy + 4.8),
-        1.35,
-        Paint()..color = glyphColor,
-      );
+    switch (glyph) {
+      case _PinGlyph.check:
+        final check = ui.Path()
+          ..moveTo(cx - 5, cy + 0.5)
+          ..lineTo(cx - 1.2, cy + 4.2)
+          ..lineTo(cx + 5.5, cy - 3.8);
+        canvas.drawPath(check, glyphPaint);
+      case _PinGlyph.progress:
+        // Três pontos horizontais para indicar andamento sem depender apenas da cor
+        for (final dx in const [-4.5, 0.0, 4.5]) {
+          canvas.drawCircle(
+            Offset(cx + dx, cy + 0.5),
+            1.6,
+            Paint()..color = glyphColor,
+          );
+        }
+      case _PinGlyph.closed:
+        // Traço horizontal para encerrado/suspenso
+        canvas.drawLine(
+          Offset(cx - 4.8, cy + 0.5),
+          Offset(cx + 4.8, cy + 0.5),
+          glyphPaint,
+        );
+      case _PinGlyph.open:
+        canvas.drawLine(
+          Offset(cx, cy - 5.2),
+          Offset(cx, cy + 0.8),
+          glyphPaint,
+        );
+        canvas.drawCircle(
+          Offset(cx, cy + 4.8),
+          1.35,
+          Paint()..color = glyphColor,
+        );
     }
   }
 
@@ -523,7 +575,7 @@ class _TeardropMarkerPainter extends CustomPainter {
   bool shouldRepaint(covariant _TeardropMarkerPainter oldDelegate) =>
       oldDelegate.fillColor != fillColor ||
       oldDelegate.glyphColor != glyphColor ||
-      oldDelegate.isResolved != isResolved;
+      oldDelegate.glyph != glyph;
 }
 
 class _CartographicGridPainter extends CustomPainter {

@@ -7,6 +7,7 @@ import 'package:zela_core/zela_core.dart';
 
 import 'package:zela_equipes/features/auth/presentation/field_login_screen.dart';
 import 'package:zela_equipes/features/tasks/presentation/field_home_screen.dart';
+import 'package:zela_equipes/features/tasks/presentation/field_map_and_sync_screen.dart';
 import 'package:zela_equipes/features/tasks/presentation/work_order_detail_screen.dart';
 
 Widget _buildFieldHarness({
@@ -77,6 +78,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expect(tester.takeException(), isNull);
         await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
         await tester.pumpWidget(
           _buildFieldHarness(
@@ -88,6 +92,40 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         expect(tester.takeException(), isNull);
       }
+
+      // Valida também FieldMapAndSyncScreen nos critérios WCAG e escala 2.0x
+      await tester.pumpWidget(
+        _buildFieldHarness(
+          screen: const FieldMapAndSyncScreen(),
+          theme: AppTheme.light,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      await tester.pumpWidget(
+        _buildFieldHarness(
+          screen: const FieldMapAndSyncScreen(),
+          theme: AppTheme.dark,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+      await tester.pumpWidget(
+        _buildFieldHarness(
+          screen: const FieldMapAndSyncScreen(),
+          theme: AppTheme.light,
+          textScale: 2.0,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull);
     } finally {
       handle.dispose();
     }

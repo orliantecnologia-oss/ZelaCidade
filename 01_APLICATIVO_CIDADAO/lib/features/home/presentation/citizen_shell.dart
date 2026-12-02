@@ -98,20 +98,16 @@ class CitizenShell extends ConsumerWidget {
                           backgroundColor: tokens.surfaceElevated,
                           leading: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Semantics(
-                              button: true,
-                              label: 'Comunicar problema urbano',
-                              child: FloatingActionButton(
-                                heroTag: 'rail_report_btn',
-                                tooltip: 'Comunicar problema',
-                                backgroundColor:
-                                    Theme.of(context).colorScheme.primary,
-                                foregroundColor:
-                                    Theme.of(context).colorScheme.onPrimary,
-                                elevation: 2,
-                                onPressed: () => _onReportTap(context),
-                                child: const Icon(LucideIcons.plus),
-                              ),
+                            child: FloatingActionButton(
+                              heroTag: 'rail_report_btn',
+                              tooltip: 'Comunicar problema urbano',
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.primary,
+                              foregroundColor:
+                                  Theme.of(context).colorScheme.onPrimary,
+                              elevation: 2,
+                              onPressed: () => _onReportTap(context),
+                              child: const Icon(LucideIcons.plus),
                             ),
                           ),
                           destinations: [
@@ -124,9 +120,14 @@ class CitizenShell extends ConsumerWidget {
                               label: Text('Mapa'),
                             ),
                             NavigationRailDestination(
-                              icon: Badge(
-                                isLabelVisible: unreadCount > 0,
-                                child: const Icon(LucideIcons.bell),
+                              icon: Semantics(
+                                label: unreadCount > 0
+                                    ? '$unreadCount não lida(s)'
+                                    : null,
+                                child: Badge(
+                                  isLabelVisible: unreadCount > 0,
+                                  child: const Icon(LucideIcons.bell),
+                                ),
                               ),
                               label: const Text('Notificações'),
                             ),
@@ -191,8 +192,8 @@ class _ModernCitizenBottomBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 68,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
           child: Row(
             children: [
               _BottomNavSlot(
@@ -209,36 +210,41 @@ class _ModernCitizenBottomBar extends StatelessWidget {
               ),
               Expanded(
                 child: Center(
-                  child: Semantics(
-                    button: true,
-                    label: 'Nova solicitação. Comunicar problema urbano.',
-                    child: Tooltip(
-                      message: 'Comunicar problema',
-                      child: InkWell(
-                        onTap: onAddTap,
-                        borderRadius: BorderRadius.circular(28),
-                        child: Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            color: primary,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: tokens.surfaceElevated,
-                              width: 3,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: primary.withValues(alpha: 0.34),
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
+                  child: Tooltip(
+                    message: 'Comunicar problema urbano',
+                    excludeFromSemantics: true,
+                    child: Semantics(
+                      button: true,
+                      label: 'Nova solicitação. Comunicar problema urbano.',
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          onTap: onAddTap,
+                          borderRadius: BorderRadius.circular(28),
+                          focusColor: primary.withValues(alpha: 0.20),
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              color: primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: tokens.surfaceElevated,
+                                width: 3,
                               ),
-                            ],
-                          ),
-                          child: Icon(
-                            LucideIcons.plus,
-                            size: 26,
-                            color: onPrimary,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: primary.withValues(alpha: 0.34),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              LucideIcons.plus,
+                              size: 26,
+                              color: onPrimary,
+                            ),
                           ),
                         ),
                       ),
@@ -251,6 +257,7 @@ class _ModernCitizenBottomBar extends StatelessWidget {
                 label: 'Notificações',
                 selected: currentIndex == 2,
                 showBadge: unreadCount > 0,
+                badgeCount: unreadCount,
                 onTap: () => onSelect(2),
               ),
               _BottomNavSlot(
@@ -274,6 +281,7 @@ class _BottomNavSlot extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.showBadge = false,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -281,64 +289,74 @@ class _BottomNavSlot extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final bool showBadge;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final primary = Theme.of(context).colorScheme.primary;
     final color = selected ? primary : tokens.textSecondary;
+    final semanticLabel = badgeCount > 0
+        ? '$label, $badgeCount não lida(s)'
+        : label;
 
     return Expanded(
       child: Semantics(
         button: true,
         selected: selected,
-        label: label,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: 68,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedContainer(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? tokens.primarySoft : Colors.transparent,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Badge(
-                    isLabelVisible: showBadge,
-                    smallSize: 8,
-                    child: Icon(
-                      icon,
-                      size: 20,
-                      color: color,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontSize: 10.5,
+        label: semanticLabel,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            focusColor: primary.withValues(alpha: 0.16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 68),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected ? tokens.primarySoft : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Badge(
+                        isLabelVisible: showBadge,
+                        smallSize: 8,
+                        child: Icon(
+                          icon,
+                          size: 20,
                           color: color,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
                         ),
-                  ),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    ExcludeSemantics(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              fontSize: 10.5,
+                              color: color,
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
+                            ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -376,14 +394,18 @@ class _OfflineSyncBanner extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  isOffline
-                      ? 'Sem internet — novos envios ficam salvos na fila local ($pendingCount pendente(s)).'
-                      : '$pendingCount registro(s) salvo(s) aguardando sincronização.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: tokens.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                child: Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(
+                    isOffline
+                        ? 'Sem internet — novos envios ficam salvos na fila local ($pendingCount pendente(s)).'
+                        : '$pendingCount registro(s) salvo(s) aguardando sincronização.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: tokens.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
                 ),
               ),
               if (!isOffline && pendingCount > 0)

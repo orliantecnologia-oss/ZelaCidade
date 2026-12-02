@@ -251,9 +251,12 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                     Icon(LucideIcons.keyRound, size: 22, color: primary),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        'Verificação em duas etapas (MFA)',
-                        style: Theme.of(context).textTheme.titleLarge,
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          'Verificação em duas etapas (MFA)',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
                       ),
                     ),
                   ],
@@ -282,12 +285,38 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                 ),
                 if (_errorText != null) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    _errorText ?? '',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: tokens.danger,
-                          fontWeight: FontWeight.w600,
-                        ),
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: tokens.dangerBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            LucideIcons.triangleAlert,
+                            size: 16,
+                            color: tokens.danger,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _errorText ?? '',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: tokens.danger,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
                 const SizedBox(height: 14),

@@ -309,6 +309,7 @@ class _WorkOrdersControlScreenState
                       return AppStatusFilterBar<_WoFilter>(
                         padding: EdgeInsets.zero,
                         selectedValue: _filter,
+                        itemUnitLabel: 'ordem(ns) de serviço',
                         onSelected: (val) => setState(() => _filter = val),
                         segments: [
                           AppFilterSegment(

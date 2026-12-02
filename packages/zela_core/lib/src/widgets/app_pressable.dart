@@ -15,6 +15,8 @@ class AppPressable extends StatefulWidget {
     this.borderRadius = 12,
     this.minSize = 48,
     this.excludeChildSemantics = true,
+    this.selected,
+    this.toggled,
     this.focusNode,
     this.autofocus = false,
   });
@@ -27,6 +29,8 @@ class AppPressable extends StatefulWidget {
   final double borderRadius;
   final double minSize;
   final bool excludeChildSemantics;
+  final bool? selected;
+  final bool? toggled;
   final FocusNode? focusNode;
   final bool autofocus;
 
@@ -78,6 +82,8 @@ class _AppPressableState extends State<AppPressable> {
       child: Semantics(
         button: true,
         enabled: isInteractive,
+        selected: widget.selected,
+        toggled: widget.toggled,
         label: widget.semanticLabel,
         child: ConstrainedBox(
           constraints: BoxConstraints(

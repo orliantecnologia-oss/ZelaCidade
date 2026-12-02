@@ -794,6 +794,7 @@ class _AdminOccurrenceDetailScreenState
                   runSpacing: 8,
                   children: [
                     ActionChip(
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
                       avatar: Icon(
                         LucideIcons.send,
                         size: 14,
@@ -814,6 +815,7 @@ class _AdminOccurrenceDetailScreenState
                       },
                     ),
                     ActionChip(
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
                       avatar: Icon(
                         LucideIcons.messageSquare,
                         size: 14,
@@ -1020,15 +1022,15 @@ class _AdminOccurrenceDetailScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Expanded(
-                              child: Text(
-                                '${c.authorName} • ${c.isInternal ? 'Interno' : 'Público'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelMedium,
-                              ),
+                            Text(
+                              '${c.authorName} • ${c.isInternal ? 'Interno' : 'Público'}',
+                              style: Theme.of(context).textTheme.labelMedium,
                             ),
                             Text(
                               AppFormatters.dateTime(c.createdAt),

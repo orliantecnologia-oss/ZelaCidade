@@ -39,7 +39,7 @@ class _OccurrenceDetailScreenState
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (modalCtx, setModalState) => Padding(
+        builder: (modalCtx, setModalState) => SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             20,
             4,
@@ -50,9 +50,12 @@ class _OccurrenceDetailScreenState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Complementar informações',
-                style: Theme.of(modalCtx).textTheme.titleLarge,
+              Semantics(
+                header: true,
+                child: Text(
+                  'Complementar informações',
+                  style: Theme.of(modalCtx).textTheme.titleLarge,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
@@ -157,7 +160,7 @@ class _OccurrenceDetailScreenState
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (modalCtx, setModalState) => Padding(
+        builder: (modalCtx, setModalState) => SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             20,
             4,
@@ -168,9 +171,12 @@ class _OccurrenceDetailScreenState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Avaliar atendimento',
-                style: Theme.of(modalCtx).textTheme.titleLarge,
+              Semantics(
+                header: true,
+                child: Text(
+                  'Avaliar atendimento',
+                  style: Theme.of(modalCtx).textTheme.titleLarge,
+                ),
               ),
               const SizedBox(height: 12),
               Text(
@@ -178,22 +184,21 @@ class _OccurrenceDetailScreenState
                 style: Theme.of(modalCtx).textTheme.titleSmall,
               ),
               const SizedBox(height: 8),
-              Row(
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
                 children: [
-                  Expanded(
-                    child: ChoiceChip(
-                      label: const Text('Sim, resolvido'),
-                      selected: resolved,
-                      onSelected: (_) => setModalState(() => resolved = true),
-                    ),
+                  ChoiceChip(
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    label: const Text('Sim, resolvido'),
+                    selected: resolved,
+                    onSelected: (_) => setModalState(() => resolved = true),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ChoiceChip(
-                      label: const Text('Não, continua'),
-                      selected: !resolved,
-                      onSelected: (_) => setModalState(() => resolved = false),
-                    ),
+                  ChoiceChip(
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    label: const Text('Não, continua'),
+                    selected: !resolved,
+                    onSelected: (_) => setModalState(() => resolved = false),
                   ),
                 ],
               ),
@@ -203,17 +208,24 @@ class _OccurrenceDetailScreenState
                 style: Theme.of(modalCtx).textTheme.titleSmall,
               ),
               const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (var star = 1; star <= 5; star++)
-                    ChoiceChip(
-                      label: Text('$star'),
+                    Semantics(
+                      label: 'Nota $star de 5',
                       selected: rating == star,
-                      onSelected: (_) {
-                        HapticFeedback.selectionClick();
-                        setModalState(() => rating = star);
-                      },
+                      excludeSemantics: true,
+                      child: ChoiceChip(
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        label: Text('$star'),
+                        selected: rating == star,
+                        onSelected: (_) {
+                          HapticFeedback.selectionClick();
+                          setModalState(() => rating = star);
+                        },
+                      ),
                     ),
                 ],
               ),

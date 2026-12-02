@@ -438,7 +438,7 @@ class _OccurrencesTriageScreenState
                         return AppPressable(
                           key: ValueKey(occ.id),
                           semanticLabel:
-                              'Inspecionar ${occ.protocol}: ${occ.title}',
+                              'Inspecionar ${occ.protocol}: ${occ.title}. Status: ${occ.status.label}. Prioridade: ${occ.priority.label}. Categoria: ${cat.name}. Bairro ${nb.name}. Setor: ${dept?.acronym ?? 'Triagem inicial'}. Apoios: ${occ.supportCount}.${occ.isSlaOverdue ? ' SLA vencido.' : ''}',
                           onTap: () {
                             HapticFeedback.lightImpact();
                             context.push('/occurrences/${occ.id}');

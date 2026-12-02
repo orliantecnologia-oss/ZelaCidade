@@ -105,14 +105,10 @@ class _FieldLoginScreenState extends ConsumerState<FieldLoginScreen> {
                             children: [
                               Text(
                                 'ZelaCidade Equipes',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               Text(
                                 'Ambiente operacional de campo',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
@@ -128,9 +124,12 @@ class _FieldLoginScreenState extends ConsumerState<FieldLoginScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              'Entrar no turno',
-                              style: Theme.of(context).textTheme.headlineSmall,
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Entrar no turno',
+                                style: Theme.of(context).textTheme.headlineSmall,
+                              ),
                             ),
                             const SizedBox(height: 6),
                             Text(
@@ -139,18 +138,34 @@ class _FieldLoginScreenState extends ConsumerState<FieldLoginScreen> {
                             ),
                             const SizedBox(height: 16),
                             if (_error != null) ...[
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: tokens.dangerBg,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  _error!,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(color: tokens.danger),
+                              Semantics(
+                                container: true,
+                                liveRegion: true,
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: tokens.dangerBg,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        LucideIcons.triangleAlert,
+                                        size: 16,
+                                        color: tokens.danger,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          _error!,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(color: tokens.danger),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 12),

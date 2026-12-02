@@ -471,9 +471,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                                                   Flexible(
                                                     child: Text(
                                                       'Começar agora',
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
+                                                      textAlign: TextAlign.center,
                                                     ),
                                                   ),
                                                   SizedBox(width: 8),
@@ -544,9 +542,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                                                   Flexible(
                                                     child: Text(
                                                       muni.displayCity,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
+                                                      textAlign: TextAlign.center,
                                                       style: TextStyle(
                                                         color:
                                                             tokens.textPrimary,

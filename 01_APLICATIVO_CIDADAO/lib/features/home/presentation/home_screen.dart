@@ -592,18 +592,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         color: Color(0xFFE3F2FD),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(
+                      child: const Icon(
                         LucideIcons.megaphone,
                         size: 16,
-                        color: primary,
+                        color: AppColors.lightPrimary,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Flexible(
                       child: Text(
                         'Comunicar problema',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
                               color: AppColors.lightTextPrimary,
                               fontWeight: FontWeight.w700,

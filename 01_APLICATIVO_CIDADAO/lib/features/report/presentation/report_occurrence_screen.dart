@@ -612,6 +612,7 @@ class _ReportOccurrenceScreenState
                       child: AppPressable(
                         key: ValueKey(cat.id),
                         borderRadius: 16,
+                        selected: selected,
                         semanticLabel: 'Categoria ${cat.name}',
                         onTap: () {
                           HapticFeedback.selectionClick();
@@ -775,7 +776,7 @@ class _ReportOccurrenceScreenState
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.black54,
                           foregroundColor: Colors.white,
-                          minimumSize: const Size(44, 44),
+                          minimumSize: const Size(48, 48),
                           padding: const EdgeInsets.all(6),
                         ),
                         tooltip: 'Remover foto ${i + 1}',

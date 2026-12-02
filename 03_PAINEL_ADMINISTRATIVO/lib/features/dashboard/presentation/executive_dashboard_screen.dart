@@ -130,6 +130,8 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                       children: [
                                         if (needsTriageCount > 0)
                                           ActionChip(
+                                            materialTapTargetSize:
+                                                MaterialTapTargetSize.padded,
                                             label: Text(
                                               '${AppFormatters.integer(needsTriageCount)} para triagem',
                                             ),
@@ -140,6 +142,8 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                           ),
                                         if (awaitingValidationWo > 0)
                                           ActionChip(
+                                            materialTapTargetSize:
+                                                MaterialTapTargetSize.padded,
                                             label: Text(
                                               '${AppFormatters.integer(awaitingValidationWo)} OS aguardando validação',
                                             ),
@@ -150,6 +154,8 @@ class ExecutiveDashboardScreen extends ConsumerWidget {
                                           ),
                                         if (m.overdueSla > 0)
                                           ActionChip(
+                                            materialTapTargetSize:
+                                                MaterialTapTargetSize.padded,
                                             backgroundColor: tokens.dangerBg,
                                             side: BorderSide(
                                               color: tokens.danger
@@ -850,74 +856,76 @@ class _KpiCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
+    return MergeSemantics(
+      child: AppCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                ExcludeSemantics(
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, size: 18, color: accent),
+                  ),
                 ),
-                child: Icon(icon, size: 18, color: accent),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: tokens.textSecondary,
-                        height: 1.2,
-                      ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: tokens.textSecondary,
+                          height: 1.2,
+                        ),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                value,
-                style: Theme.of(context)
-                    .textTheme
-                    .displayMedium
-                    ?.tabular
-                    .copyWith(fontSize: 30, fontWeight: FontWeight.w800),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isDark ? tokens.surfaceMuted : accent.withValues(alpha: 0.11),
-                  borderRadius: BorderRadius.circular(99),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                Text(
+                  value,
+                  style: Theme.of(context)
+                      .textTheme
+                      .displayMedium
+                      ?.tabular
+                      .copyWith(fontSize: 30, fontWeight: FontWeight.w800),
                 ),
-                child: Text(
-                  badgeText,
-                  style: Theme.of(context).textTheme.labelSmall?.tabular.copyWith(
-                        color: accent,
-                        fontWeight: FontWeight.w700,
-                      ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isDark ? tokens.surfaceMuted : accent.withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: Theme.of(context).textTheme.labelSmall?.tabular.copyWith(
+                          color: accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            hint,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.tabular,
-          ),
-        ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              hint,
+              style: Theme.of(context).textTheme.bodySmall?.tabular,
+            ),
+          ],
+        ),
       ),
     );
   }

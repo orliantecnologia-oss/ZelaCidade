@@ -26,7 +26,9 @@ class NotificationsScreen extends ConsumerWidget {
           title: const Text('Central de notificações'),
           actions: [
             if (unreadList.isNotEmpty)
-              TextButton.icon(
+              IconButton(
+                tooltip: 'Marcar todas as notificações como lidas',
+                icon: const Icon(LucideIcons.checkCheck),
                 onPressed: () async {
                   final repo = ref.read(zelaRepositoryProvider);
                   for (final n in unreadList) {
@@ -42,8 +44,6 @@ class NotificationsScreen extends ConsumerWidget {
                     ),
                   );
                 },
-                icon: const Icon(LucideIcons.checkCheck, size: 16),
-                label: const Text('Marcar lidas'),
               ),
           ],
         ),
@@ -76,7 +76,8 @@ class NotificationsScreen extends ConsumerWidget {
                   final primary = Theme.of(context).colorScheme.primary;
                   return AppPressable(
                     key: ValueKey(item.id),
-                    semanticLabel: '${item.title}. ${item.body}',
+                    semanticLabel:
+                        '${item.isRead ? 'Lida' : 'Não lida'}. ${item.title}. ${item.body}. ${AppFormatters.dateTime(item.createdAt)}',
                     onTap: () async {
                       await HapticFeedback.lightImpact();
                       await ref

@@ -368,7 +368,7 @@ class _FieldHomeScreenState extends ConsumerState<FieldHomeScreen> {
                                         AppPressable(
                                           key: ValueKey(wo.id),
                                           semanticLabel:
-                                              'Ordem de serviço ${wo.osNumber}: ${wo.title}',
+                                              'Ordem de serviço ${wo.osNumber}: ${wo.title}. Status: ${wo.status.label}. Prioridade: ${wo.priority.label}. Bairro ${wo.neighborhoodName}, ${wo.normalizedAddress}.${wo.pendingSync ? ' Sincronização pendente.' : ''}',
                                           onTap: () => context
                                               .push('/work-orders/${wo.id}'),
                                           child: AppCard(

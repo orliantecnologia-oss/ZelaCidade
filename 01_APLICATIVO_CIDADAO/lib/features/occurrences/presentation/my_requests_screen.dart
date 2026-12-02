@@ -205,7 +205,7 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
                               return AppPressable(
                                 key: ValueKey(occ.id),
                                 semanticLabel:
-                                    'Protocolo ${occ.protocol}: ${occ.title}. Status ${occ.status.label}',
+                                    'Protocolo ${occ.protocol}: ${occ.title}. Status ${occ.status.label}. Categoria ${cat.name}, bairro ${nb.name}. Atualizada em ${AppFormatters.dateTime(occ.updatedAt)}.${occ.pendingSync ? ' Aguardando sincronização.' : ''}',
                                 onTap: () =>
                                     context.push('/occurrences/${occ.id}'),
                                 child: AppCard(
@@ -230,9 +230,12 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
                                                   ?.tabular,
                                             ),
                                           ),
-                                          OccurrenceStatusBadge(
-                                            status: occ.status,
-                                            compact: true,
+                                          const SizedBox(width: 8),
+                                          Flexible(
+                                            child: OccurrenceStatusBadge(
+                                              status: occ.status,
+                                              compact: true,
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -253,19 +256,25 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
                                       const SizedBox(height: 6),
                                       Row(
                                         children: [
-                                          Text(
-                                            'Atualizada em ${AppFormatters.dateTime(occ.updatedAt)}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.tabular,
+                                          Expanded(
+                                            child: Text(
+                                              'Atualizada em ${AppFormatters.dateTime(occ.updatedAt)}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.tabular,
+                                            ),
                                           ),
                                           if (occ.pendingSync) ...[
                                             const SizedBox(width: 8),
-                                            Icon(
-                                              LucideIcons.wifiOff,
-                                              size: 13,
-                                              color: context.tokens.warning,
+                                            Tooltip(
+                                              message:
+                                                  'Aguardando sincronização',
+                                              child: Icon(
+                                                LucideIcons.wifiOff,
+                                                size: 14,
+                                                color: context.tokens.warning,
+                                              ),
                                             ),
                                           ],
                                         ],

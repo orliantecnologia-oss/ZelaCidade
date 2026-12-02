@@ -282,20 +282,19 @@ class _WorkOrderDetailScreenState
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                alignment: WrapAlignment.spaceBetween,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${wo.osNumber} • ${wo.occurrenceProtocol}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.tabular,
-                                    ),
+                                  Text(
+                                    '${wo.osNumber} • ${wo.occurrenceProtocol}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.tabular,
                                   ),
-                                  const SizedBox(width: 8),
                                   WorkOrderStatusBadge(status: wo.status),
                                 ],
                               ),
