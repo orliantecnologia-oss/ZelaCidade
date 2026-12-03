@@ -453,9 +453,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
+    // Passo 1 -> Passo 2 (Fotos e vídeo) -> Passo 3 (Localização)
     await tester.tap(find.text('Continuar'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    await tester.tap(find.text('Continuar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Usar minha localização'), findsOneWidget);
     await tester.tap(find.text('Usar minha localização'));
@@ -478,9 +483,15 @@ void main() {
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
+    // Passo 3 -> Passo 4 (Detalhes) -> Passo 5 (Confirmação)
     await tester.tap(find.text('Continuar'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Quer acrescentar detalhes?'), findsOneWidget);
+
+    await tester.tap(find.text('Continuar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Revise antes de enviar'), findsOneWidget);
     expect(find.text('Coordenadas'), findsOneWidget);
     await expectLater(tester, meetsGuideline(textContrastGuideline));
@@ -535,7 +546,11 @@ void main() {
 
     await tester.tap(find.text('Continuar'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    await tester.tap(find.text('Continuar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     await tester.tap(find.text('Usar minha localização'));
     await tester.pump();
@@ -673,47 +688,51 @@ void main() {
   });
 
   testWidgets(
-      'Mídia: Assistente exibe quadros lado a lado Adicionar foto e Adicionar vídeo',
+      'Mídia: Tour de 5 passos exibe detalhe e foto/vídeo sem rolagem em 390x844',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 1280));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final handle = tester.ensureSemantics();
     try {
       await tester.pumpWidget(
-        ProviderScope(
-          child: MediaQuery(
-            data: const MediaQueryData(
-              size: Size(390, 1280),
-              padding: EdgeInsets.only(top: 47, bottom: 34),
-            ),
-            child: MaterialApp(
-              theme: AppTheme.light,
-              locale: const Locale('pt', 'BR'),
-              supportedLocales: const [Locale('pt', 'BR')],
-              localizationsDelegates: const [
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                GlobalCupertinoLocalizations.delegate,
-              ],
-              home: const ReportOccurrenceScreen(),
-            ),
-          ),
+        _buildCitizenHarness(
+          screen: const ReportOccurrenceScreen(),
+          theme: AppTheme.light,
         ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
+      // Passo 1: Detalhe específico fica visível imediatamente sem rolar
+      expect(find.text('Passo 1 de 5 · Categoria'), findsOneWidget);
+      final detailFinder = find.text('Detalhe específico');
+      final nextBtnFinder = find.text('Continuar');
+      expect(detailFinder, findsOneWidget);
+      expect(
+        tester.getBottomLeft(detailFinder).dy,
+        lessThan(tester.getTopLeft(nextBtnFinder).dy),
+      );
+
+      // Passo 2: Fotos e vídeo lado a lado sem necessidade de rolagem
+      await tester.tap(nextBtnFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Passo 2 de 5 · Fotos e vídeo'), findsOneWidget);
       final photoFinder = find.text('Adicionar foto');
       final videoFinder = find.text('Adicionar vídeo');
 
       expect(photoFinder, findsOneWidget);
       expect(videoFinder, findsOneWidget);
-      // Garante que os dois quadros ficam lado a lado na mesma linha
       expect(
         (tester.getTopLeft(photoFinder).dy - tester.getTopLeft(videoFinder).dy)
             .abs(),
         lessThan(4.0),
+      );
+      expect(
+        tester.getBottomLeft(videoFinder).dy,
+        lessThan(tester.getTopLeft(find.text('Continuar')).dy),
       );
 
       await expectLater(tester, meetsGuideline(textContrastGuideline));

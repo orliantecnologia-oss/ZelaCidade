@@ -40,7 +40,8 @@ class _ReportOccurrenceScreenState
   static const int _maxVideos = 1;
   static const int _maxVideoBytes = 25 * 1024 * 1024;
 
-  int _step = 0; // 0: Categoria & Mídias | 1: Local & Descrição | 2: Revisão
+  int _step = 0; // 0: Categoria | 1: Mídias | 2: Localização | 3: Detalhes | 4: Confirmação
+  bool _navigatingForward = true;
   String? _selectedCategoryId;
   String? _selectedSubcategoryId;
   String _selectedNeighborhoodId = ItaperunaSeed.neighborhoods.first.id;
@@ -62,7 +63,6 @@ class _ReportOccurrenceScreenState
 
   bool _locating = false;
   bool _submitting = false;
-  bool _showOptionalDetails = false;
   bool _appliedPreferredNb = false;
   bool _manualPinAdjusted = false;
   double _mapZoom = 14.2;
@@ -592,51 +592,74 @@ class _ReportOccurrenceScreenState
           ),
         body: Column(
           children: [
-            // Stepper horizontal em 3 círculos conectados (Categoria — Localização — Confirmação)
-            Container(
-              color: tokens.surfaceElevated,
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _CircleStepItem(
-                    index: 0,
-                    current: _step,
-                    label: 'Categoria',
-                    showLeftLine: false,
-                    showRightLine: true,
-                  ),
-                  _CircleStepItem(
-                    index: 1,
-                    current: _step,
-                    label: 'Localização',
-                    showLeftLine: true,
-                    showRightLine: true,
-                  ),
-                  _CircleStepItem(
-                    index: 2,
-                    current: _step,
-                    label: 'Confirmação',
-                    showLeftLine: true,
-                    showRightLine: false,
-                  ),
-                ],
-              ),
+            _TourStepperBar(
+              currentStep: _step,
+              onSelectCompletedStep: (target) {
+                unawaited(HapticFeedback.selectionClick());
+                setState(() {
+                  _navigatingForward = target > _step;
+                  _step = target;
+                });
+              },
             ),
             Expanded(
               child: Scrollbar(
                 child: SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: edgeToEdgeScrollPadding(context, horizontal: 16),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    10,
+                    16,
+                    MediaQuery.viewInsetsOf(context).bottom > 0 ? 16 : 12,
+                  ),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 640),
-                      child: switch (_step) {
-                        0 => _buildStepOne(context, tokens, categories),
-                        1 => _buildStepTwo(context, tokens, neighborhoods),
-                        _ => _buildStepThree(context, tokens, neighborhoods),
-                      },
+                      child: AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) {
+                          final beginOffset = _navigatingForward
+                              ? const Offset(0.05, 0)
+                              : const Offset(-0.05, 0);
+                          return FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: beginOffset,
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: KeyedSubtree(
+                          key: ValueKey(_step),
+                          child: switch (_step) {
+                            0 => _buildStepCategory(
+                                context,
+                                tokens,
+                                categories,
+                              ),
+                            1 => _buildStepMedia(context, tokens),
+                            2 => _buildStepLocation(
+                                context,
+                                tokens,
+                                neighborhoods,
+                              ),
+                            3 => _buildStepDetails(context, tokens),
+                            _ => _buildStepReview(
+                                context,
+                                tokens,
+                                neighborhoods,
+                              ),
+                          },
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -645,9 +668,9 @@ class _ReportOccurrenceScreenState
             Container(
               padding: EdgeInsets.fromLTRB(
                 16,
-                12,
+                10,
                 16,
-                MediaQuery.viewPaddingOf(context).bottom + 14,
+                MediaQuery.viewPaddingOf(context).bottom + 12,
               ),
               decoration: BoxDecoration(
                 color: tokens.surfaceElevated,
@@ -658,7 +681,7 @@ class _ReportOccurrenceScreenState
                   if (_step > 0) ...[
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(88, 52),
+                        minimumSize: const Size(88, 50),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 12,
@@ -668,8 +691,11 @@ class _ReportOccurrenceScreenState
                       onPressed: _submitting
                           ? null
                           : () {
-                              HapticFeedback.lightImpact();
-                              setState(() => _step -= 1);
+                              unawaited(HapticFeedback.lightImpact());
+                              setState(() {
+                                _navigatingForward = false;
+                                _step -= 1;
+                              });
                             },
                       icon: const Icon(LucideIcons.arrowLeft, size: 17),
                       label: const Text('Voltar'),
@@ -679,7 +705,7 @@ class _ReportOccurrenceScreenState
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 52),
+                        minimumSize: const Size(double.infinity, 50),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 12,
@@ -692,9 +718,17 @@ class _ReportOccurrenceScreenState
                               FocusManager.instance.primaryFocus?.unfocus();
                               unawaited(HapticFeedback.lightImpact());
                               if (_step == 0) {
-                                setState(() => _step = 1);
-                                await _checkNearbyDuplicates();
+                                setState(() {
+                                  _navigatingForward = true;
+                                  _step = 1;
+                                });
                               } else if (_step == 1) {
+                                setState(() {
+                                  _navigatingForward = true;
+                                  _step = 2;
+                                });
+                                await _checkNearbyDuplicates();
+                              } else if (_step == 2) {
                                 final valid =
                                     _step2FormKey.currentState?.validate() ??
                                         false;
@@ -703,7 +737,15 @@ class _ReportOccurrenceScreenState
                                   unawaited(HapticFeedback.heavyImpact());
                                   return;
                                 }
-                                setState(() => _step = 2);
+                                setState(() {
+                                  _navigatingForward = true;
+                                  _step = 3;
+                                });
+                              } else if (_step == 3) {
+                                setState(() {
+                                  _navigatingForward = true;
+                                  _step = 4;
+                                });
                               } else {
                                 await _submitOccurrence();
                               }
@@ -713,7 +755,7 @@ class _ReportOccurrenceScreenState
                         children: [
                           Flexible(
                             child: Text(
-                              _step < 2
+                              _step < 4
                                   ? 'Continuar'
                                   : (_submitting
                                       ? 'Enviando...'
@@ -857,7 +899,66 @@ class _ReportOccurrenceScreenState
     );
   }
 
-  Widget _buildStepOne(
+  Future<void> _showCategoryTipSheet(
+    BuildContext context,
+    OccurrenceCategory cat,
+  ) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final tokens = ctx.tokens;
+        final primary = Theme.of(ctx).colorScheme.primary;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            4,
+            20,
+            MediaQuery.viewPaddingOf(ctx).bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: tokens.civicTint,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(cat.iconData, size: 20, color: primary),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      cat.name,
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                cat.citizenGuidance,
+                style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                      color: tokens.textPrimary,
+                      height: 1.45,
+                    ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStepCategory(
     BuildContext context,
     AppBrandTokens tokens,
     List<OccurrenceCategory> categories,
@@ -870,186 +971,217 @@ class _ReportOccurrenceScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'O que aconteceu?',
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Escolha a categoria do problema:',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final rows = <Widget>[];
-            for (var i = 0; i < categories.length; i += cols) {
-              final rowItems = <Widget>[];
-              for (var c = 0; c < cols; c++) {
-                final idx = i + c;
-                if (idx < categories.length) {
-                  final cat = categories[idx];
-                  final selected = cat.id == activeCat.id;
-                  rowItems.add(
-                    Expanded(
-                      child: AppPressable(
-                        key: ValueKey(cat.id),
-                        borderRadius: 16,
-                        selected: selected,
-                        semanticLabel: 'Categoria ${cat.name}',
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            _selectedCategoryId = cat.id;
-                            _selectedSubcategoryId = cat.subcategories.isEmpty
-                                ? null
-                                : cat.subcategories.first.id;
-                          });
-                        },
-                        child: AnimatedContainer(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 180),
-                          curve: Curves.easeOutCubic,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? tokens.primarySoft
-                                : tokens.civicTint,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: selected
-                                  ? primary
-                                  : tokens.civicBorder.withValues(alpha: 0.5),
-                              width: selected ? 2.0 : 1.0,
-                            ),
-                            boxShadow: selected
-                                ? [
-                                    BoxShadow(
-                                      color: primary.withValues(alpha: 0.14),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AnimatedContainer(
-                                duration: MediaQuery.disableAnimationsOf(context)
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 180),
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? tokens.surfaceElevated
-                                      : tokens.surfaceElevated
-                                          .withValues(alpha: 0.65),
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                                child: Icon(
-                                  cat.iconData,
-                                  size: 22,
-                                  color: primary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                cat.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelMedium
-                                    ?.copyWith(
-                                      fontSize: 11.5,
-                                      height: 1.2,
-                                      color: selected
-                                          ? primary
-                                          : tokens.textPrimary,
-                                      fontWeight: selected
-                                          ? FontWeight.w700
-                                          : FontWeight.w600,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                } else {
-                  rowItems.add(const Expanded(child: SizedBox.shrink()));
-                }
-                if (c < cols - 1) {
-                  rowItems.add(const SizedBox(width: 10));
-                }
-              }
-              rows.add(
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: rowItems,
-                  ),
-                ),
-              );
-              if (i + cols < categories.length) {
-                rows.add(const SizedBox(height: 10));
-              }
-            }
-            return Column(children: rows);
-          },
-        ),
-        if (activeCat.subcategories.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Text(
-            'Detalhe específico',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final sub in activeCat.subcategories)
-                ChoiceChip(
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  label: Text(sub.name),
-                  selected: _selectedSubcategoryId == sub.id,
-                  onSelected: (_) {
-                    HapticFeedback.selectionClick();
-                    setState(() {
-                      _selectedSubcategoryId = sub.id;
-                      if (_titleCtrl.text.trim().isEmpty ||
-                          _titleCtrl.text.startsWith('${activeCat.name}: ')) {
-                        _titleCtrl.text = '${activeCat.name}: ${sub.name}';
-                      }
-                    });
-                  },
-                ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 18),
         Row(
           children: [
             Expanded(
-              child: Text(
-                'Anexar fotos ou vídeo',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'O que aconteceu?',
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                     ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Escolha a categoria e o detalhe abaixo.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ),
             ),
-            if (_attachments.isNotEmpty)
+            IconButton(
+              tooltip: 'Dica sobre ${activeCat.name}',
+              onPressed: () => _showCategoryTipSheet(context, activeCat),
+              icon: Icon(LucideIcons.info, size: 20, color: primary),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Column(
+          children: [
+            for (var i = 0; i < categories.length; i += cols) ...[
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var c = 0; c < cols; c++) ...[
+                      if (i + c < categories.length)
+                        Expanded(
+                          child: Builder(
+                            builder: (context) {
+                              final cat = categories[i + c];
+                              final selected = cat.id == activeCat.id;
+                              return AppPressable(
+                                key: ValueKey(cat.id),
+                                borderRadius: 14,
+                                selected: selected,
+                                semanticLabel: 'Categoria ${cat.name}',
+                                onTap: () {
+                                  unawaited(HapticFeedback.selectionClick());
+                                  setState(() {
+                                    _selectedCategoryId = cat.id;
+                                    _selectedSubcategoryId =
+                                        cat.subcategories.isEmpty
+                                            ? null
+                                            : cat.subcategories.first.id;
+                                  });
+                                },
+                                child: AnimatedContainer(
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(context)
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 180),
+                                  curve: Curves.easeOutCubic,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? tokens.primarySoft
+                                        : tokens.civicTint,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: selected
+                                          ? primary
+                                          : tokens.civicBorder
+                                              .withValues(alpha: 0.5),
+                                      width: selected ? 2.0 : 1.0,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? tokens.surfaceElevated
+                                              : tokens.surfaceElevated
+                                                  .withValues(alpha: 0.72),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Icon(
+                                          cat.iconData,
+                                          size: 18,
+                                          color: primary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        cat.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              fontSize: 11.0,
+                                              height: 1.15,
+                                              color: selected
+                                                  ? primary
+                                                  : tokens.textPrimary,
+                                              fontWeight: selected
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w600,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        )
+                      else
+                        const Expanded(child: SizedBox.shrink()),
+                      if (c < cols - 1) const SizedBox(width: 8),
+                    ],
+                  ],
+                ),
+              ),
+              if (i + cols < categories.length) const SizedBox(height: 8),
+            ],
+          ],
+        ),
+        if (activeCat.subcategories.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Detalhe específico',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 6),
+          AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            child: Align(
+              key: ValueKey('sub-${activeCat.id}'),
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final sub in activeCat.subcategories)
+                    ChoiceChip(
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      label: Text(sub.name),
+                      selected: _selectedSubcategoryId == sub.id,
+                      onSelected: (_) {
+                        unawaited(HapticFeedback.selectionClick());
+                        setState(() {
+                          _selectedSubcategoryId = sub.id;
+                          if (_titleCtrl.text.trim().isEmpty ||
+                              _titleCtrl.text.startsWith('${activeCat.name}: ')) {
+                            _titleCtrl.text = '${activeCat.name}: ${sub.name}';
+                          }
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildStepMedia(
+    BuildContext context,
+    AppBrandTokens tokens,
+  ) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final hasAttachments = _attachments.isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Fotos ou vídeo',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ),
+            ),
+            if (hasAttachments)
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1069,54 +1201,54 @@ class _ReportOccurrenceScreenState
         ),
         const SizedBox(height: 4),
         Text(
-          'Opcional • até $_maxPhotos imagens e $_maxVideos vídeo curto (30s).',
+          'Registros visuais aceleram a triagem da equipe (etapa opcional).',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        if (_attachments.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (var i = 0; i < _attachments.length; i++)
-                SizedBox(
-                  width: 132,
-                  child: Stack(
-                    children: [
-                      AppAttachmentPreview(
-                        attachment: _attachments[i],
-                        aspectRatio: 1.25,
-                        borderRadius: 14,
-                        expandable: true,
-                      ),
-                      Positioned(
-                        right: 2,
-                        top: 2,
-                        child: IconButton(
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.black54,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(48, 48),
-                            padding: const EdgeInsets.all(6),
-                          ),
-                          tooltip: _attachments[i].isVideo
-                              ? 'Remover vídeo'
-                              : 'Remover foto ${i + 1}',
-                          icon: const Icon(LucideIcons.x, size: 15),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _attachments.removeAt(i));
-                          },
+        if (hasAttachments) ...[
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 108,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _attachments.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => SizedBox(
+                width: 132,
+                child: Stack(
+                  children: [
+                    AppAttachmentPreview(
+                      attachment: _attachments[i],
+                      aspectRatio: 1.25,
+                      borderRadius: 14,
+                      expandable: true,
+                    ),
+                    Positioned(
+                      right: 2,
+                      top: 2,
+                      child: IconButton(
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.all(6),
                         ),
+                        tooltip: _attachments[i].isVideo
+                            ? 'Remover vídeo'
+                            : 'Remover foto ${i + 1}',
+                        icon: const Icon(LucideIcons.x, size: 15),
+                        onPressed: () {
+                          unawaited(HapticFeedback.selectionClick());
+                          setState(() => _attachments.removeAt(i));
+                        },
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1132,13 +1264,14 @@ class _ReportOccurrenceScreenState
                           : '$_photoCount/$_maxPhotos · + foto'),
                   isCompleted: _photoCount > 0,
                   accentColor: primary,
+                  minHeight: hasAttachments ? 116 : 156,
                   badgeText: _photoCount > 0 ? '$_photoCount anexada(s)' : null,
                   semanticLabel:
                       'Adicionar foto da ocorrência. $_photoCount de $_maxPhotos anexadas.',
                   onTap: () => _openPhotoPickerSheet(context),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: _MediaCaptureQuadrant(
                   icon: LucideIcons.video,
@@ -1148,6 +1281,7 @@ class _ReportOccurrenceScreenState
                       : 'Até 30s (25 MB)',
                   isCompleted: _videoCount > 0,
                   accentColor: _videoCount > 0 ? tokens.success : primary,
+                  minHeight: hasAttachments ? 116 : 156,
                   badgeText: _videoCount > 0 ? 'Anexado' : null,
                   semanticLabel:
                       'Adicionar vídeo da ocorrência. $_videoCount de $_maxVideos anexado.',
@@ -1161,19 +1295,16 @@ class _ReportOccurrenceScreenState
         AppCard(
           backgroundColor: tokens.civicTint,
           borderColor: tokens.civicBorder,
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                LucideIcons.info,
-                size: 16,
-                color: primary,
-              ),
+              Icon(LucideIcons.shieldCheck, size: 16, color: primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  activeCat.citizenGuidance,
+                  hasAttachments
+                      ? 'Toque na miniatura acima para ampliar ou reproduzir antes de enviar.'
+                      : 'Se preferir, você pode avançar sem fotos tocando em Continuar.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: tokens.textPrimary,
                       ),
@@ -1186,7 +1317,7 @@ class _ReportOccurrenceScreenState
     );
   }
 
-  Widget _buildStepTwo(
+  Widget _buildStepLocation(
     BuildContext context,
     AppBrandTokens tokens,
     List<Neighborhood> neighborhoods,
@@ -1200,21 +1331,18 @@ class _ReportOccurrenceScreenState
         Semantics(
           header: true,
           child: Text(
-            'Localização exata no mapa',
-            style: Theme.of(context).textTheme.titleLarge,
+            'Onde está o problema?',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Se estiver no local do problema, toque no botão abaixo para preencher rua, bairro e coordenadas em tempo real ou toque no mapa.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         FilledButton.tonalIcon(
           style: FilledButton.styleFrom(
             minimumSize: const Size(double.infinity, 48),
             shape: const StadiumBorder(),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           ),
           onPressed: _locating ? null : _captureGps,
           icon: _locating
@@ -1232,16 +1360,16 @@ class _ReportOccurrenceScreenState
                     : 'Usar minha localização',
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         ZelaMapCanvas(
           centerLat: _selectedPoint.latitude,
           centerLng: _selectedPoint.longitude,
           zoom: _mapZoom,
           selectedPin: _selectedPoint,
           usePublicCoordinates: false,
-          height: 220,
+          height: _nearbyMatches.isNotEmpty ? 148 : 176,
           onTapLocation: (latLng) async {
-            await HapticFeedback.selectionClick();
+            unawaited(HapticFeedback.selectionClick());
             setState(() {
               _selectedPoint = latLng;
               _manualPinAdjusted = true;
@@ -1250,7 +1378,7 @@ class _ReportOccurrenceScreenState
           },
         ),
         if (hasLiveFix || _manualPinAdjusted) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           MergeSemantics(
             child: AppCard(
               backgroundColor:
@@ -1258,7 +1386,7 @@ class _ReportOccurrenceScreenState
               borderColor: hasLiveFix
                   ? tokens.success.withValues(alpha: 0.35)
                   : tokens.civicBorder,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1293,7 +1421,6 @@ class _ReportOccurrenceScreenState
                                 fontWeight: FontWeight.w700,
                               ),
                         ),
-                        const SizedBox(height: 2),
                         Text(
                           'Coordenadas: ${_selectedPoint.latitude.toStringAsFixed(6)}, ${_selectedPoint.longitude.toStringAsFixed(6)}',
                           style: Theme.of(context)
@@ -1311,73 +1438,49 @@ class _ReportOccurrenceScreenState
           ),
         ],
         if (_nearbyMatches.isNotEmpty) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           AppCard(
             backgroundColor: tokens.warningBg,
             borderColor: tokens.warning.withValues(alpha: 0.35),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Icon(LucideIcons.layers, size: 17, color: tokens.warning),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Possível problema já registrado próximo daqui',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: tokens.warning,
-                            ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                for (final match in _nearbyMatches.take(2))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${match.protocol} • ${match.title}',
-                                style: Theme.of(context).textTheme.labelMedium,
-                              ),
-                              Text(
-                                '${AppFormatters.integer(match.supportCount)} apoio(s)',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.tabular,
-                              ),
-                            ],
-                          ),
+                Icon(LucideIcons.layers, size: 16, color: tokens.warning),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Já existe parecido aqui: ${_nearbyMatches.first.protocol}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: tokens.warning,
+                          fontWeight: FontWeight.w700,
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            await ref
-                                .read(zelaRepositoryProvider)
-                                .toggleSupport(match.id);
-                            if (!context.mounted) return;
-                            ref.read(dataRevisionProvider.notifier).bump();
-                            await HapticFeedback.mediumImpact();
-                            if (!context.mounted) return;
-                            context.go('/occurrences/${match.id}');
-                          },
-                          icon: const Icon(LucideIcons.thumbsUp, size: 15),
-                          label: const Text('Apoiar'),
-                        ),
-                      ],
-                    ),
                   ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(64, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: () async {
+                    final match = _nearbyMatches.first;
+                    await ref
+                        .read(zelaRepositoryProvider)
+                        .toggleSupport(match.id);
+                    if (!context.mounted) return;
+                    ref.read(dataRevisionProvider.notifier).bump();
+                    unawaited(HapticFeedback.mediumImpact());
+                    context.go('/occurrences/${match.id}');
+                  },
+                  child: const Text('Apoiar'),
+                ),
               ],
             ),
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         Form(
           key: _step2FormKey,
           child: Column(
@@ -1390,6 +1493,8 @@ class _ReportOccurrenceScreenState
                 decoration: const InputDecoration(
                   labelText: 'Bairro',
                   prefixIcon: Icon(LucideIcons.mapPin, size: 18),
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 items: neighborhoods
                     .map(
@@ -1416,15 +1521,17 @@ class _ReportOccurrenceScreenState
                   await _checkNearbyDuplicates();
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               TextFormField(
                 controller: _addressCtrl,
                 focusNode: _addressFocusNode,
                 onChanged: (_) => setState(() {}),
-                textInputAction: TextInputAction.next,
+                textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
                   labelText: 'Endereço ou rua aproximada *',
                   hintText: 'Ex.: Av. Cardoso Moreira, próximo ao nº 310',
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
                 validator: (v) {
                   if (v == null || v.trim().length < 5) {
@@ -1441,96 +1548,22 @@ class _ReportOccurrenceScreenState
                     avatar: Icon(
                       LucideIcons.mapPin,
                       size: 14,
-                      color: Theme.of(context).colorScheme.primary,
+                      color: primary,
                     ),
                     label: Text(
                       'Preencher com bairro ${neighborhoods.firstWhere((n) => n.id == _selectedNeighborhoodId, orElse: () => neighborhoods.first).name}',
                     ),
                     onPressed: () {
-                      HapticFeedback.selectionClick();
+                      unawaited(HapticFeedback.selectionClick());
                       final nb = neighborhoods.firstWhere(
                         (n) => n.id == _selectedNeighborhoodId,
                         orElse: () => neighborhoods.first,
                       );
                       setState(() {
-                        _addressCtrl.text = 'Região do bairro ${nb.name}, Itaperuna';
+                        _addressCtrl.text =
+                            'Região do bairro ${nb.name}, Itaperuna';
                       });
                     },
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              Text(
-                'Sugestões rápidas para descrever:',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: tokens.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final hint
-                      in _quickHintsForCategory(_activeCategory.id))
-                    ActionChip(
-                      label: Text(hint),
-                      onPressed: () => _appendQuickHint(hint),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _descriptionCtrl,
-                maxLines: 3,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Descrição do problema',
-                  hintText:
-                      'Toque nas sugestões acima ou descreva o que está acontecendo.',
-                ),
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    setState(
-                      () => _showOptionalDetails = !_showOptionalDetails,
-                    );
-                  },
-                  icon: Icon(
-                    _showOptionalDetails
-                        ? LucideIcons.chevronUp
-                        : LucideIcons.chevronDown,
-                    size: 16,
-                  ),
-                  label: Text(
-                    _showOptionalDetails
-                        ? 'Ocultar referência e título próprio'
-                        : 'Adicionar ponto de referência ou título próprio (opcional)',
-                  ),
-                ),
-              ),
-              if (_showOptionalDetails) ...[
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _referenceCtrl,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Ponto de referência (opcional)',
-                    hintText: 'Ex.: Em frente à escola municipal',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _titleCtrl,
-                  textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: 'Título resumido (opcional)',
-                    hintText: 'Ex.: Buraco próximo ao cruzamento',
                   ),
                 ),
               ],
@@ -1541,7 +1574,83 @@ class _ReportOccurrenceScreenState
     );
   }
 
-  Widget _buildStepThree(
+  Widget _buildStepDetails(
+    BuildContext context,
+    AppBrandTokens tokens,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'Quer acrescentar detalhes?',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Opcional — toque nas sugestões rápidas ou escreva livremente.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Sugestões rápidas:',
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: tokens.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final hint in _quickHintsForCategory(_activeCategory.id))
+              ActionChip(
+                label: Text(hint),
+                onPressed: () => _appendQuickHint(hint),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _descriptionCtrl,
+          maxLines: 3,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Descrição do problema',
+            hintText:
+                'Toque nas sugestões acima ou descreva o que está acontecendo.',
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextFormField(
+          controller: _referenceCtrl,
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(
+            labelText: 'Ponto de referência (opcional)',
+            hintText: 'Ex.: Em frente à escola municipal',
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextFormField(
+          controller: _titleCtrl,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            labelText: 'Título resumido (opcional)',
+            hintText: 'Ex.: Buraco próximo ao cruzamento',
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStepReview(
     BuildContext context,
     AppBrandTokens tokens,
     List<Neighborhood> neighborhoods,
@@ -1559,30 +1668,35 @@ class _ReportOccurrenceScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Revise antes de enviar',
-          style: Theme.of(context).textTheme.titleLarge,
+        Semantics(
+          header: true,
+          child: Text(
+            'Revise antes de enviar',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
-          'Confira os dados. Seu nome e telefone não serão divulgados no mapa público.',
-          style: Theme.of(context).textTheme.bodyMedium,
+          'Seu nome e telefone nunca são exibidos no mapa público.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         AppCard(
           elevated: true,
-          radius: 20,
+          radius: 18,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Container(
-                    width: 42,
-                    height: 42,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       color: tokens.civicTint,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(11),
                     ),
                     child: Icon(
                       cat.iconData,
@@ -1610,15 +1724,15 @@ class _ReportOccurrenceScreenState
                 ],
               ),
               if (_attachments.isNotEmpty) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 SizedBox(
-                  height: 86,
+                  height: 78,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: _attachments.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (_, idx) => SizedBox(
-                      width: 116,
+                      width: 108,
                       child: AppAttachmentPreview(
                         attachment: _attachments[idx],
                         aspectRatio: 1.35,
@@ -1629,9 +1743,12 @@ class _ReportOccurrenceScreenState
                   ),
                 ),
               ],
-              const Divider(height: 22),
+              const Divider(height: 20),
               _ReviewRow(label: 'Bairro', value: nb.name),
-              _ReviewRow(label: 'Endereço', value: _addressCtrl.text.orPlaceholder()),
+              _ReviewRow(
+                label: 'Endereço',
+                value: _addressCtrl.text.orPlaceholder(),
+              ),
               _ReviewRow(
                 label: 'Coordenadas',
                 value:
@@ -1651,7 +1768,7 @@ class _ReportOccurrenceScreenState
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         muniDisclaimerBanner(context, tokens),
       ],
     );
@@ -1766,91 +1883,169 @@ class _ReportOccurrenceScreenState
   }
 }
 
-class _CircleStepItem extends StatelessWidget {
-  const _CircleStepItem({
-    required this.index,
-    required this.current,
-    required this.label,
-    required this.showLeftLine,
-    required this.showRightLine,
+class _TourStepperBar extends StatelessWidget {
+  const _TourStepperBar({
+    required this.currentStep,
+    required this.onSelectCompletedStep,
   });
 
-  final int index;
-  final int current;
-  final String label;
-  final bool showLeftLine;
-  final bool showRightLine;
+  final int currentStep;
+  final ValueChanged<int> onSelectCompletedStep;
+
+  static const List<String> _stepTitles = [
+    'Categoria',
+    'Fotos e vídeo',
+    'Localização',
+    'Detalhes',
+    'Confirmação',
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final reached = index <= current;
-    final completed = index < current;
     final tokens = context.tokens;
     final primary = Theme.of(context).colorScheme.primary;
     final onPrimary = Theme.of(context).colorScheme.onPrimary;
+    final currentTitle = _stepTitles[currentStep.clamp(0, _stepTitles.length - 1)];
 
-    return Expanded(
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+      decoration: BoxDecoration(
+        color: tokens.surfaceElevated,
+        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: 28,
-            child: Row(
-              children: [
+          Row(
+            children: [
+              for (var i = 0; i < _stepTitles.length; i++)
                 Expanded(
-                  child: showLeftLine
-                      ? Container(
-                          height: 2.5,
-                          color: reached ? primary : tokens.borderSubtle,
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    color: reached ? primary : tokens.surfaceMuted,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: reached ? primary : tokens.borderSubtle,
-                      width: 1.5,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: completed
-                      ? Icon(LucideIcons.check, size: 13, color: onPrimary)
-                      : Text(
-                          '${index + 1}',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: reached
-                                        ? onPrimary
-                                        : tokens.textSecondary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                  child: Builder(
+                    builder: (context) {
+                      final reached = i <= currentStep;
+                      final completed = i < currentStep;
+                      final isCurrent = i == currentStep;
+                      final node = SizedBox(
+                        height: 48,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: i > 0
+                                  ? AnimatedContainer(
+                                      duration: MediaQuery.disableAnimationsOf(
+                                              context)
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 200),
+                                      height: 2.5,
+                                      color: reached
+                                          ? primary
+                                          : tokens.borderSubtle,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                            AnimatedContainer(
+                              duration:
+                                  MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 200),
+                              width: isCurrent ? 28 : 24,
+                              height: isCurrent ? 28 : 24,
+                              decoration: BoxDecoration(
+                                color: reached ? primary : tokens.surfaceMuted,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: reached
+                                      ? primary
+                                      : tokens.borderSubtle,
+                                  width: isCurrent ? 2.0 : 1.3,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: completed
+                                  ? Icon(
+                                      LucideIcons.check,
+                                      size: 13,
+                                      color: onPrimary,
+                                    )
+                                  : Text(
+                                      '${i + 1}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: reached
+                                                ? onPrimary
+                                                : tokens.textSecondary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                            ),
+                            Expanded(
+                              child: i < _stepTitles.length - 1
+                                  ? AnimatedContainer(
+                                      duration: MediaQuery.disableAnimationsOf(
+                                              context)
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 200),
+                                      height: 2.5,
+                                      color: i < currentStep
+                                          ? primary
+                                          : tokens.borderSubtle,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
                         ),
+                      );
+
+                      if (!completed) {
+                        return ExcludeSemantics(child: node);
+                      }
+
+                      return Semantics(
+                        button: true,
+                        label:
+                            'Voltar para etapa ${i + 1}: ${_stepTitles[i]}',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => onSelectCompletedStep(i),
+                          child: ExcludeSemantics(child: node),
+                        ),
+                      );
+                    },
+                  ),
                 ),
-                Expanded(
-                  child: showRightLine
-                      ? Container(
-                          height: 2.5,
-                          color: index < current ? primary : tokens.borderSubtle,
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(height: 5),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: reached ? primary : tokens.textSecondary,
-                  fontWeight: reached ? FontWeight.w700 : FontWeight.w500,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Passo ${currentStep + 1} de ${_stepTitles.length} · $currentTitle',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: primary,
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: tokens.primarySoft,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  '${((currentStep + 1) * 20)}%',
+                  style: Theme.of(context).textTheme.labelSmall?.tabular.copyWith(
+                        color: primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1867,6 +2062,7 @@ class _MediaCaptureQuadrant extends StatelessWidget {
     required this.semanticLabel,
     required this.onTap,
     this.isCompleted = false,
+    this.minHeight = 116,
     this.badgeText,
   });
 
@@ -1877,6 +2073,7 @@ class _MediaCaptureQuadrant extends StatelessWidget {
   final String semanticLabel;
   final VoidCallback onTap;
   final bool isCompleted;
+  final double minHeight;
   final String? badgeText;
 
   @override
@@ -1897,7 +2094,7 @@ class _MediaCaptureQuadrant extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 116),
+            constraints: BoxConstraints(minHeight: minHeight),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
