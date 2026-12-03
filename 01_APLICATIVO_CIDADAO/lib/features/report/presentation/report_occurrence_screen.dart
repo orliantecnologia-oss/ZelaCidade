@@ -1,7 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
@@ -9,6 +11,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:uuid/uuid.dart';
 import 'package:zela_core/zela_core.dart';
+
+import '../../../core/location/zela_location_service.dart';
 
 /// Assistente de Registro de Ocorrência em 3 etapas fluidas (Seção 4.5 / A12–A23)
 /// preservando todos os campos, idempotência RN019 e radar anti-duplicidade.
@@ -44,6 +48,9 @@ class _ReportOccurrenceScreenState
   bool _submitting = false;
   bool _showOptionalDetails = false;
   bool _appliedPreferredNb = false;
+  bool _manualPinAdjusted = false;
+  double _mapZoom = 14.2;
+  CapturedLocation? _capturedLocation;
   Occurrence? _createdOccurrence;
 
   @override
@@ -159,7 +166,7 @@ class _ReportOccurrenceScreenState
     }
 
     try {
-      if (source == ImageSource.camera) {
+      if (!kIsWeb && source == ImageSource.camera) {
         final status = await Permission.camera.request();
         if (status.isPermanentlyDenied && mounted) {
           await _showPermissionDialog(
@@ -206,63 +213,90 @@ class _ReportOccurrenceScreenState
   }
 
   Future<void> _captureGps() async {
+    if (_locating) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _locating = true);
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'GPS do aparelho desativado. Você pode ajustar o pino manualmente no mapa.',
-              ),
-            ),
+      final neighborhoods =
+          ref.read(neighborhoodsProvider).asData?.value ??
+              ItaperunaSeed.neighborhoods;
+      final outcome = await ref
+          .read(zelaLocationServiceProvider)
+          .captureCurrentLocation(neighborhoods: neighborhoods);
+      if (!mounted) return;
+
+      switch (outcome) {
+        case ZelaLocationSuccess(:final location):
+          unawaited(HapticFeedback.lightImpact());
+          setState(() {
+            _selectedPoint = LatLng(location.latitude, location.longitude);
+            _mapZoom = 16.8;
+            _capturedLocation = location;
+            _manualPinAdjusted = false;
+            if (location.resolvedNeighborhoodId != null) {
+              _selectedNeighborhoodId = location.resolvedNeighborhoodId!;
+            }
+            _addressCtrl.text = location.formattedAddress;
+          });
+          await _checkNearbyDuplicates();
+          if (!mounted) return;
+          _showLocationSnackBar(
+            'Localização exata preenchida (${location.accuracyLabel}): ${location.formattedAddress}',
           );
-        }
-        setState(() => _locating = false);
-        return;
-      }
-
-      var status = await Permission.locationWhenInUse.status;
-      if (status.isDenied) {
-        status = await Permission.locationWhenInUse.request();
-      }
-      if (status.isPermanentlyDenied && mounted) {
-        await _showPermissionDialog(
-          'Localização aproximada/precisa',
-          'Permita o acesso ao GPS para posicionar automaticamente no mapa ou ajuste o marcador manualmente.',
-        );
-        setState(() => _locating = false);
-        return;
-      }
-
-      if (status.isGranted) {
-        final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 6),
-          ),
-        );
-        if (!mounted) return;
-        await HapticFeedback.lightImpact();
-        setState(() {
-          _selectedPoint = LatLng(pos.latitude, pos.longitude);
-        });
-        await _checkNearbyDuplicates();
+        case ZelaLocationFailure(:final code, :final message):
+          unawaited(HapticFeedback.mediumImpact());
+          if (code == ZelaLocationErrorCode.permissionDeniedForever) {
+            await _showPermissionDialog(
+              'Permissão de localização necessária',
+              message,
+            );
+          } else {
+            _showLocationSnackBar(
+              message,
+              action: code == ZelaLocationErrorCode.serviceDisabled && !kIsWeb
+                  ? SnackBarAction(
+                      label: 'Ativar GPS',
+                      onPressed: () {
+                        ref
+                            .read(zelaLocationServiceProvider)
+                            .openDeviceLocationSettings();
+                      },
+                    )
+                  : SnackBarAction(
+                      label: 'Tentar novamente',
+                      onPressed: _captureGps,
+                    ),
+            );
+          }
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Não foi possível obter sinal GPS agora; ajuste o pino manualmente no mapa.',
-            ),
+        _showLocationSnackBar(
+          'Não foi possível obter sua localização agora. Você também pode tocar no mapa para marcar manualmente.',
+          action: SnackBarAction(
+            label: 'Tentar novamente',
+            onPressed: _captureGps,
           ),
         );
       }
     } finally {
       if (mounted) setState(() => _locating = false);
     }
+  }
+
+  void _showLocationSnackBar(String text, {SnackBarAction? action}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 84),
+          duration: const Duration(seconds: 3),
+          content: Text(text),
+          action: action,
+        ),
+      );
   }
 
   Future<void> _showPermissionDialog(String title, String message) async {
@@ -277,13 +311,24 @@ class _ReportOccurrenceScreenState
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('Continuar manual'),
           ),
-          FilledButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await openAppSettings();
-            },
-            child: const Text('Abrir configurações'),
-          ),
+          if (kIsWeb)
+            FilledButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _captureGps();
+              },
+              child: const Text('Tentar novamente'),
+            )
+          else
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await ref
+                    .read(zelaLocationServiceProvider)
+                    .openDeviceAppSettings();
+              },
+              child: const Text('Abrir configurações'),
+            ),
         ],
       ),
     );
@@ -478,7 +523,11 @@ class _ReportOccurrenceScreenState
                   if (_step > 0) ...[
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(96, 52),
+                        minimumSize: const Size(88, 52),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
                         shape: const StadiumBorder(),
                       ),
                       onPressed: _submitting
@@ -490,19 +539,23 @@ class _ReportOccurrenceScreenState
                       icon: const Icon(LucideIcons.arrowLeft, size: 17),
                       label: const Text('Voltar'),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                   ],
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(double.infinity, 52),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         shape: const StadiumBorder(),
                       ),
                       onPressed: _submitting
                           ? null
                           : () async {
                               FocusManager.instance.primaryFocus?.unfocus();
-                              await HapticFeedback.lightImpact();
+                              unawaited(HapticFeedback.lightImpact());
                               if (_step == 0) {
                                 setState(() => _step = 1);
                                 await _checkNearbyDuplicates();
@@ -512,7 +565,7 @@ class _ReportOccurrenceScreenState
                                         false;
                                 if (!valid) {
                                   _addressFocusNode.requestFocus();
-                                  await HapticFeedback.heavyImpact();
+                                  unawaited(HapticFeedback.heavyImpact());
                                   return;
                                 }
                                 setState(() => _step = 2);
@@ -523,12 +576,16 @@ class _ReportOccurrenceScreenState
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            _step < 2
-                                ? 'Continuar'
-                                : (_submitting
-                                    ? 'Enviando...'
-                                    : 'Enviar solicitação'),
+                          Flexible(
+                            child: Text(
+                              _step < 2
+                                  ? 'Continuar'
+                                  : (_submitting
+                                      ? 'Enviando...'
+                                      : 'Enviar solicitação'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           if (!_submitting) ...[
                             const SizedBox(width: 8),
@@ -900,41 +957,125 @@ class _ReportOccurrenceScreenState
     AppBrandTokens tokens,
     List<Neighborhood> neighborhoods,
   ) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final hasLiveFix = _capturedLocation != null && !_manualPinAdjusted;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Localização no mapa',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            TextButton.icon(
-              onPressed: _locating ? null : _captureGps,
-              icon: const Icon(LucideIcons.navigation, size: 16),
-              label: Text(_locating ? 'Buscando...' : 'Usar GPS'),
-            ),
-          ],
+        Semantics(
+          header: true,
+          child: Text(
+            'Localização exata no mapa',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
         ),
+        const SizedBox(height: 4),
         Text(
-          'Toque no mapa para ajustar o marcador exato do problema.',
+          'Se estiver no local do problema, toque no botão abaixo para preencher rua, bairro e coordenadas em tempo real ou toque no mapa.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(double.infinity, 48),
+            shape: const StadiumBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          ),
+          onPressed: _locating ? null : _captureGps,
+          icon: _locating
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(LucideIcons.locateFixed, size: 18),
+          label: Text(
+            _locating
+                ? 'Obtendo localização exata...'
+                : hasLiveFix
+                    ? 'Atualizar minha localização'
+                    : 'Usar minha localização',
+          ),
+        ),
+        const SizedBox(height: 12),
         ZelaMapCanvas(
           centerLat: _selectedPoint.latitude,
           centerLng: _selectedPoint.longitude,
+          zoom: _mapZoom,
           selectedPin: _selectedPoint,
           usePublicCoordinates: false,
           height: 220,
           onTapLocation: (latLng) async {
             await HapticFeedback.selectionClick();
-            setState(() => _selectedPoint = latLng);
+            setState(() {
+              _selectedPoint = latLng;
+              _manualPinAdjusted = true;
+            });
             await _checkNearbyDuplicates();
           },
         ),
+        if (hasLiveFix || _manualPinAdjusted) ...[
+          const SizedBox(height: 10),
+          MergeSemantics(
+            child: AppCard(
+              backgroundColor:
+                  hasLiveFix ? tokens.successBg : tokens.civicTint,
+              borderColor: hasLiveFix
+                  ? tokens.success.withValues(alpha: 0.35)
+                  : tokens.civicBorder,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        hasLiveFix
+                            ? LucideIcons.circleCheck
+                            : LucideIcons.mapPin,
+                        size: 16,
+                        color: hasLiveFix ? tokens.success : primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          hasLiveFix
+                              ? (_capturedLocation!.isApproximate
+                                  ? 'Localização capturada (${_capturedLocation!.accuracyLabel})'
+                                  : 'Localização em tempo real confirmada (${_capturedLocation!.accuracyLabel})')
+                              : 'Marcador ajustado manualmente no mapa',
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelMedium
+                              ?.copyWith(
+                                color: hasLiveFix ? tokens.success : primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Coordenadas: ${_selectedPoint.latitude.toStringAsFixed(6)}, ${_selectedPoint.longitude.toStringAsFixed(6)}',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.tabular
+                              .copyWith(color: tokens.textPrimary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         if (_nearbyMatches.isNotEmpty) ...[
           const SizedBox(height: 14),
           AppCard(
@@ -1009,7 +1150,9 @@ class _ReportOccurrenceScreenState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DropdownButtonFormField<String>(
+                key: ValueKey('nb-$_selectedNeighborhoodId'),
                 initialValue: _selectedNeighborhoodId,
+                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Bairro',
                   prefixIcon: Icon(LucideIcons.mapPin, size: 18),
@@ -1018,7 +1161,11 @@ class _ReportOccurrenceScreenState
                     .map(
                       (nb) => DropdownMenuItem(
                         value: nb.id,
-                        child: Text('${nb.name} (${nb.zone})'),
+                        child: Text(
+                          '${nb.name} (${nb.zone})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     )
                     .toList(growable: false),
@@ -1028,6 +1175,9 @@ class _ReportOccurrenceScreenState
                   setState(() {
                     _selectedNeighborhoodId = v;
                     _selectedPoint = LatLng(nb.lat, nb.lng);
+                    _capturedLocation = null;
+                    _manualPinAdjusted = false;
+                    _mapZoom = 14.2;
                   });
                   await _checkNearbyDuplicates();
                 },
@@ -1036,6 +1186,7 @@ class _ReportOccurrenceScreenState
               TextFormField(
                 controller: _addressCtrl,
                 focusNode: _addressFocusNode,
+                onChanged: (_) => setState(() {}),
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Endereço ou rua aproximada *',
@@ -1246,6 +1397,11 @@ class _ReportOccurrenceScreenState
               const Divider(height: 22),
               _ReviewRow(label: 'Bairro', value: nb.name),
               _ReviewRow(label: 'Endereço', value: _addressCtrl.text.orPlaceholder()),
+              _ReviewRow(
+                label: 'Coordenadas',
+                value:
+                    '${_selectedPoint.latitude.toStringAsFixed(6)}, ${_selectedPoint.longitude.toStringAsFixed(6)}${_capturedLocation != null && !_manualPinAdjusted ? ' (${_capturedLocation!.accuracyLabel})' : ''}',
+              ),
               if (_referenceCtrl.text.trim().isNotEmpty)
                 _ReviewRow(label: 'Referência', value: _referenceCtrl.text.trim()),
               _ReviewRow(

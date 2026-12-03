@@ -76,12 +76,17 @@ class _ZelaMapCanvasState extends State<ZelaMapCanvas> {
   @override
   void didUpdateWidget(covariant ZelaMapCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final zoomChanged = (widget.zoom - oldWidget.zoom).abs() > 0.01;
+    if (zoomChanged) {
+      _currentZoom = widget.zoom;
+    }
     if (!_mapReady) return;
     final nextCenter =
         widget.selectedPin ?? LatLng(widget.centerLat, widget.centerLng);
     final prevCenter =
         oldWidget.selectedPin ?? LatLng(oldWidget.centerLat, oldWidget.centerLng);
-    if (nextCenter.latitude != prevCenter.latitude ||
+    if (zoomChanged ||
+        nextCenter.latitude != prevCenter.latitude ||
         nextCenter.longitude != prevCenter.longitude) {
       _moveSafe(nextCenter, _currentZoom);
     }

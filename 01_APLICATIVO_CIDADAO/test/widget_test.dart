@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:zela_core/zela_core.dart';
 
+import 'package:zela_cidadao/core/location/zela_location_service.dart';
 import 'package:zela_cidadao/core/router/citizen_router.dart';
 import 'package:zela_cidadao/features/auth/presentation/auth_screen.dart';
 import 'package:zela_cidadao/features/home/presentation/home_screen.dart';
@@ -392,4 +397,296 @@ void main() {
     expect(find.text('Bairro: ${firstNeighborhood.name}'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'Localização: Usar minha localização preenche endereço, bairro e coordenadas exatas',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final secondNb = ItaperunaSeed.neighborhoods[1];
+    final container = ProviderContainer(
+      overrides: [
+        zelaLocationServiceProvider.overrideWithValue(
+          _FakeZelaLocationService(
+            ZelaLocationSuccess(
+              CapturedLocation(
+                latitude: secondNb.lat,
+                longitude: secondNb.lng,
+                accuracyMeters: 6.2,
+                timestamp: DateTime(2026, 12, 2, 22, 30),
+                formattedAddress:
+                    'Av. Cardoso Moreira, nº 412 — ${secondNb.name}',
+                resolvedNeighborhoodId: secondNb.id,
+                resolvedNeighborhoodName: secondNb.name,
+                fromLiveGeocoding: true,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            padding: EdgeInsets.only(top: 47, bottom: 34),
+          ),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('pt', 'BR'),
+            supportedLocales: const [Locale('pt', 'BR')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const ReportOccurrenceScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.tap(find.text('Continuar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Usar minha localização'), findsOneWidget);
+    await tester.tap(find.text('Usar minha localização'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(
+      find.text('Localização em tempo real confirmada (±6 m)'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Av. Cardoso Moreira, nº 412 — ${secondNb.name}'),
+      findsOneWidget,
+    );
+    expect(find.text('${secondNb.name} (${secondNb.zone})'), findsOneWidget);
+    expect(find.text('Atualizar minha localização'), findsOneWidget);
+
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+    await tester.tap(find.text('Continuar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Revise antes de enviar'), findsOneWidget);
+    expect(find.text('Coordenadas'), findsOneWidget);
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Localização: Permissão bloqueada exibe instrução clara',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final container = ProviderContainer(
+      overrides: [
+        zelaLocationServiceProvider.overrideWithValue(
+          const _FakeZelaLocationService(
+            ZelaLocationFailure(
+              code: ZelaLocationErrorCode.permissionDeniedForever,
+              message:
+                  'O acesso à localização está bloqueado no navegador. Libere nas configurações do site.',
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            padding: EdgeInsets.only(top: 47, bottom: 34),
+          ),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('pt', 'BR'),
+            supportedLocales: const [Locale('pt', 'BR')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const ReportOccurrenceScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.text('Continuar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.text('Usar minha localização'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Permissão de localização necessária'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Localização: Mapa Público centraliza e habilita ordenação Perto de mim',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final firstNb = ItaperunaSeed.neighborhoods.first;
+    final container = ProviderContainer(
+      overrides: [
+        zelaLocationServiceProvider.overrideWithValue(
+          _FakeZelaLocationService(
+            ZelaLocationSuccess(
+              CapturedLocation(
+                latitude: firstNb.lat,
+                longitude: firstNb.lng,
+                accuracyMeters: 9.0,
+                timestamp: DateTime(2026, 12, 2, 22, 30),
+                formattedAddress: 'Centro, Itaperuna',
+                resolvedNeighborhoodId: firstNb.id,
+                resolvedNeighborhoodName: firstNb.name,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            padding: EdgeInsets.only(top: 47, bottom: 34),
+          ),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('pt', 'BR'),
+            supportedLocales: const [Locale('pt', 'BR')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const PublicMapScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final chipFinder = find.text('Usar minha localização');
+    await tester.ensureVisible(chipFinder);
+    await tester.tap(chipFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Perto de mim'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Localização: Geocodificação reversa resolve rua, bairro e fallback',
+      () async {
+    final prevTiles = ZelaMapRuntimeConfig.enableNetworkTiles;
+    ZelaMapRuntimeConfig.enableNetworkTiles = true;
+    addTearDown(() => ZelaMapRuntimeConfig.enableNetworkTiles = prevTiles);
+
+    final targetNb = ItaperunaSeed.neighborhoods[1];
+    final nominatimMock = MockClient((req) async {
+      if (req.url.host == 'nominatim.openstreetmap.org') {
+        return http.Response(
+          jsonEncode({
+            'address': {
+              'road': 'Rua Major Porfírio Henriques',
+              'house_number': '125',
+              'suburb': targetNb.name,
+              'city': 'Itaperuna',
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    final place = await resolveAddressAndNeighborhood(
+      latitude: targetNb.lat,
+      longitude: targetNb.lng,
+      neighborhoods: ItaperunaSeed.neighborhoods,
+      httpClient: nominatimMock,
+    );
+    expect(place.fromLiveGeocoding, isTrue);
+    expect(
+      place.formattedAddress,
+      'Rua Major Porfírio Henriques, nº 125 — ${targetNb.name}',
+    );
+    expect(place.neighborhoodId, targetNb.id);
+
+    final firstNb = ItaperunaSeed.neighborhoods.first;
+    final bigDataFallbackMock = MockClient((req) async {
+      if (req.url.host == 'nominatim.openstreetmap.org') {
+        return http.Response('rate limit', 429);
+      }
+      return http.Response(
+        jsonEncode({
+          'locality': firstNb.name,
+          'city': 'Itaperuna',
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+
+    final fallbackPlace = await resolveAddressAndNeighborhood(
+      latitude: firstNb.lat,
+      longitude: firstNb.lng,
+      neighborhoods: ItaperunaSeed.neighborhoods,
+      httpClient: bigDataFallbackMock,
+    );
+    expect(fallbackPlace.fromLiveGeocoding, isTrue);
+    expect(fallbackPlace.neighborhoodId, firstNb.id);
+    expect(fallbackPlace.formattedAddress, contains(firstNb.name));
+  });
+}
+
+class _FakeZelaLocationService implements ZelaLocationService {
+  const _FakeZelaLocationService(this.outcome);
+
+  final ZelaLocationOutcome outcome;
+
+  @override
+  Future<ZelaLocationOutcome> captureCurrentLocation({
+    required List<Neighborhood> neighborhoods,
+  }) async =>
+      outcome;
+
+  @override
+  Future<bool> openDeviceAppSettings() async => true;
+
+  @override
+  Future<bool> openDeviceLocationSettings() async => true;
 }

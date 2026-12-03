@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:zela_core/zela_core.dart';
 
+import '../../../core/location/zela_location_service.dart';
+
 enum _MapStatusFilter { all, open, inProgress, resolved }
 
-enum _MapSortOrder { recent, mostSupported, myNeighborhood }
+enum _MapSortOrder { recent, mostSupported, myNeighborhood, nearby }
 
 /// Tela de Mapa Público — Direção Visual Light / Itaperuna:
 /// Filtros em pílulas horizontais (Todas, Em aberto, Em andamento, Concluídas),
@@ -27,6 +32,42 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
   String? _selectedCategoryId;
   String? _selectedNeighborhoodId;
   bool _showFiltersDrawer = false;
+  LatLng? _userPin;
+  bool _locating = false;
+
+  Future<void> _centerOnMyLocation(List<Neighborhood> neighborhoods) async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final outcome = await ref
+          .read(zelaLocationServiceProvider)
+          .captureCurrentLocation(neighborhoods: neighborhoods);
+      if (!mounted) return;
+      switch (outcome) {
+        case ZelaLocationSuccess(:final location):
+          unawaited(HapticFeedback.lightImpact());
+          setState(() {
+            _userPin = LatLng(location.latitude, location.longitude);
+            _sortOrder = _MapSortOrder.nearby;
+          });
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Mapa centralizado na sua localização (${location.accuracyLabel}).',
+                ),
+              ),
+            );
+        case ZelaLocationFailure(:final message):
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -321,6 +362,7 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
                 .where((o) => o.status == OccurrenceStatus.resolved)
                 .length;
 
+            const distanceCalc = Distance();
             final preferredNbId = ref.watch(preferredNeighborhoodProvider);
             final filtered =
                 scoped.where(_matchesStatus).toList(growable: false)
@@ -336,6 +378,21 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
                           final ap = a.neighborhoodId == preferredNbId ? 0 : 1;
                           final bp = b.neighborhoodId == preferredNbId ? 0 : 1;
                           if (ap != bp) return ap.compareTo(bp);
+                        }
+                        return b.updatedAt.compareTo(a.updatedAt);
+                      case _MapSortOrder.nearby:
+                        if (_userPin != null) {
+                          final da = distanceCalc.as(
+                            LengthUnit.Meter,
+                            _userPin!,
+                            LatLng(a.publicLatitude, a.publicLongitude),
+                          );
+                          final db = distanceCalc.as(
+                            LengthUnit.Meter,
+                            _userPin!,
+                            LatLng(b.publicLatitude, b.publicLongitude),
+                          );
+                          return da.compareTo(db);
                         }
                         return b.updatedAt.compareTo(a.updatedAt);
                       case _MapSortOrder.recent:
@@ -499,9 +556,12 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 ZelaMapCanvas(
-                                  centerLat: muni.centerLat,
-                                  centerLng: muni.centerLng,
-                                  zoom: 13.0,
+                                  centerLat:
+                                      _userPin?.latitude ?? muni.centerLat,
+                                  centerLng:
+                                      _userPin?.longitude ?? muni.centerLng,
+                                  zoom: _userPin != null ? 15.8 : 13.0,
+                                  selectedPin: _userPin,
                                   occurrences: filtered,
                                   categories: categories,
                                   usePublicCoordinates: true,
@@ -509,6 +569,7 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
                                   height: 300,
                                   onRecenter: () {
                                     HapticFeedback.lightImpact();
+                                    setState(() => _userPin = null);
                                     ScaffoldMessenger.of(context)
                                       ..hideCurrentSnackBar()
                                       ..showSnackBar(
@@ -604,6 +665,44 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
                                               _MapSortOrder.myNeighborhood,
                                         ),
                                       ),
+                                    ActionChip(
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      avatar: _locating
+                                          ? const SizedBox(
+                                              width: 14,
+                                              height: 14,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              LucideIcons.locateFixed,
+                                              size: 15,
+                                            ),
+                                      label: Text(
+                                        _locating
+                                            ? 'Localizando...'
+                                            : 'Usar minha localização',
+                                      ),
+                                      onPressed: _locating
+                                          ? null
+                                          : () => _centerOnMyLocation(
+                                                neighborhoods,
+                                              ),
+                                    ),
+                                    if (_userPin != null)
+                                      ChoiceChip(
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                        label: const Text('Perto de mim'),
+                                        selected:
+                                            _sortOrder == _MapSortOrder.nearby,
+                                        onSelected: (_) => setState(
+                                          () =>
+                                              _sortOrder = _MapSortOrder.nearby,
+                                        ),
+                                      ),
                                   ],
                                 ),
                                 const SizedBox(height: 10),
@@ -629,6 +728,16 @@ class _PublicMapScreenState extends ConsumerState<PublicMapScreen> {
                                     _MapNearbyCard(
                                       occurrence: occ,
                                       neighborhoods: neighborhoods,
+                                      distanceMeters: _userPin == null
+                                          ? null
+                                          : distanceCalc.as(
+                                              LengthUnit.Meter,
+                                              _userPin!,
+                                              LatLng(
+                                                occ.publicLatitude,
+                                                occ.publicLongitude,
+                                              ),
+                                            ),
                                       onTap: () =>
                                           context.push('/occurrences/${occ.id}'),
                                     ),
@@ -656,11 +765,19 @@ class _MapNearbyCard extends StatelessWidget {
     required this.occurrence,
     required this.neighborhoods,
     required this.onTap,
+    this.distanceMeters,
   });
 
   final Occurrence occurrence;
   final List<Neighborhood> neighborhoods;
   final VoidCallback onTap;
+  final double? distanceMeters;
+
+  String? _formatDistance(double? meters) {
+    if (meters == null || !meters.isFinite) return null;
+    if (meters < 1000) return '${meters.round()} m';
+    return '${AppFormatters.decimal(meters / 1000)} km';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -712,7 +829,7 @@ class _MapNearbyCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${nb.name} · ${AppFormatters.relativeTime(occurrence.updatedAt)}',
+                    '${nb.name}${_formatDistance(distanceMeters) != null ? ' · ${_formatDistance(distanceMeters)}' : ''} · ${AppFormatters.relativeTime(occurrence.updatedAt)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
