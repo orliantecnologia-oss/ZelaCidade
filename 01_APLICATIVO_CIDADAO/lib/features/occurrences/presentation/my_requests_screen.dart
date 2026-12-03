@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -6,7 +7,10 @@ import 'package:zela_core/zela_core.dart';
 
 import '../../../core/router/citizen_router.dart';
 
-/// Tela Minhas Solicitações (Seção 4.6 / A24-A25).
+enum _RequestsScope { mine, following }
+
+/// Tela Minhas Solicitações + Acompanhamentos ("Seguindo") — funciona tanto
+/// para cidadãos autenticados quanto para visitantes que acompanham ocorrências públicas.
 class MyRequestsScreen extends ConsumerStatefulWidget {
   const MyRequestsScreen({super.key});
 
@@ -18,6 +22,7 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchCtrl = TextEditingController();
   CitizenRequestFilter _filter = CitizenRequestFilter.all;
+  _RequestsScope _scope = _RequestsScope.mine;
 
   @override
   void dispose() {
@@ -40,12 +45,20 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
       }
     });
 
+    final tokens = context.tokens;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final sessionAsync = ref.watch(sessionProvider);
     final requestsAsync = ref.watch(myOccurrencesProvider);
+    final allOccurrencesAsync = ref.watch(allOccurrencesProvider);
+    final followedIds = ref.watch(followedOccurrencesProvider);
     final categories =
         ref.watch(categoriesProvider).asData?.value ?? ItaperunaSeed.categories;
     final neighborhoods = ref.watch(neighborhoodsProvider).asData?.value ??
         ItaperunaSeed.neighborhoods;
+
+    final followedList = (allOccurrencesAsync.asData?.value ?? const <Occurrence>[])
+        .where((o) => followedIds.contains(o.id) && o.isPublic && !o.moderationHidden)
+        .toList(growable: false);
 
     return Title(
       title: 'Minhas solicitações • ZelaCidade',
@@ -78,26 +91,69 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
             onRetry: () => ref.read(dataRevisionProvider.notifier).bump(),
           ),
           data: (user) {
-            if (user == null) {
+            final effectiveScope =
+                user == null && followedList.isNotEmpty
+                    ? _RequestsScope.following
+                    : _scope;
+
+            if (user == null && effectiveScope == _RequestsScope.mine) {
               return AppEmptyState(
                 title: 'Entre para acompanhar seus protocolos',
                 subtitle:
-                    'Como visitante você pode consultar o mapa público. Faça login ou crie uma conta sem CPF para abrir e acompanhar suas solicitações.',
+                    'Como visitante você pode consultar o mapa público e seguir ocorrências da sua rua. Faça login ou crie uma conta sem CPF para abrir protocolos.',
                 actionLabel: 'Entrar ou cadastrar',
                 icon: LucideIcons.user,
                 onAction: () => context.push('/auth?mode=login&from=/requests'),
               );
             }
 
+            final baseAsync = effectiveScope == _RequestsScope.following
+                ? AsyncValue.data(followedList)
+                : requestsAsync;
+
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (user != null)
+                        ChoiceChip(
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          label: Text(
+                            'Meus envios (${requestsAsync.asData?.value.length ?? 0})',
+                          ),
+                          selected: effectiveScope == _RequestsScope.mine,
+                          onSelected: (_) {
+                            HapticFeedback.selectionClick();
+                            setState(() => _scope = _RequestsScope.mine);
+                          },
+                        ),
+                      ChoiceChip(
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        avatar: const Icon(LucideIcons.bellRing, size: 15),
+                        label: Text('Seguindo (${followedList.length})'),
+                        selected: effectiveScope == _RequestsScope.following,
+                        onSelected: (_) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _scope = _RequestsScope.following);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: TextField(
                     controller: _searchCtrl,
+                    textInputAction: TextInputAction.search,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      hintText: 'Buscar por protocolo ou título...',
+                      labelText: 'Buscar por protocolo, título ou rua',
+                      hintText: 'Ex.: ZC-2026 ou Av. Cardoso Moreira',
                       prefixIcon: const Icon(LucideIcons.search, size: 18),
                       suffixIcon: _searchCtrl.text.isNotEmpty
                           ? IconButton(
@@ -121,14 +177,14 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
                       AppFilterSegment(
                         value: item,
                         label: item.label,
-                        count: requestsAsync.asData?.value
+                        count: baseAsync.asData?.value
                             .where((o) => item.matches(o.status))
                             .length,
                       ),
                   ],
                 ),
                 Expanded(
-                  child: requestsAsync.when(
+                  child: baseAsync.when(
                     loading: () => const Padding(
                       padding: EdgeInsets.all(16),
                       child: AppSkeletonList(),
@@ -153,20 +209,28 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
                           title: query.isNotEmpty ||
                                   _filter != CitizenRequestFilter.all
                               ? 'Nenhuma solicitação neste filtro'
-                              : 'Você ainda não registrou ocorrências',
+                              : effectiveScope == _RequestsScope.following
+                                  ? 'Você não está seguindo nenhuma ocorrência'
+                                  : 'Você ainda não registrou ocorrências',
                           subtitle: query.isNotEmpty ||
                                   _filter != CitizenRequestFilter.all
-                              ? 'Limpe os filtros para ver todos os seus protocolos.'
-                              : 'Envie fotos e localização de um problema urbano em Itaperuna para acompanhar por aqui.',
+                              ? 'Limpe os filtros para ver todos os protocolos.'
+                              : effectiveScope == _RequestsScope.following
+                                  ? 'Toque em "Seguir" em qualquer ocorrência no mapa para acompanhar por aqui.'
+                                  : 'Envie fotos e localização de um problema urbano em Itaperuna para acompanhar por aqui.',
                           actionLabel: query.isNotEmpty ||
                                   _filter != CitizenRequestFilter.all
                               ? 'Ver todas'
-                              : 'Comunicar problema',
+                              : effectiveScope == _RequestsScope.following
+                                  ? 'Abrir mapa'
+                                  : 'Comunicar problema',
                           onAction: () {
                             if (query.isNotEmpty ||
                                 _filter != CitizenRequestFilter.all) {
                               _searchCtrl.clear();
                               setState(() => _filter = CitizenRequestFilter.all);
+                            } else if (effectiveScope == _RequestsScope.following) {
+                              context.go('/map');
                             } else {
                               context.push('/report');
                             }
@@ -215,12 +279,27 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
                                     children: [
                                       Row(
                                         children: [
-                                          Icon(
-                                            cat.iconData,
-                                            size: 16,
-                                            color: cat.color,
+                                          Container(
+                                            width: 26,
+                                            height: 26,
+                                            decoration: BoxDecoration(
+                                              color: isDark
+                                                  ? tokens.primarySoft
+                                                  : cat.color.withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Icon(
+                                              cat.iconData,
+                                              size: 14,
+                                              color: isDark
+                                                  ? Theme.of(context)
+                                                      .colorScheme
+                                                      .primary
+                                                  : cat.color,
+                                            ),
                                           ),
-                                          const SizedBox(width: 6),
+                                          const SizedBox(width: 8),
                                           Expanded(
                                             child: Text(
                                               occ.protocol,

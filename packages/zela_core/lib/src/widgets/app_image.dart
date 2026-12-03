@@ -253,16 +253,16 @@ class AppAttachmentPreview extends StatelessWidget {
         isAfter ? tokens.success : Theme.of(context).colorScheme.primary;
     return Container(
       color: tint,
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.fromLTRB(12, 10, 12, expandable ? 34 : 12),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             isAfter ? LucideIcons.circleCheck : LucideIcons.camera,
-            size: 26,
+            size: expandable ? 22 : 26,
             color: accent,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           Flexible(
             child: Text(
               attachment.label,
@@ -281,20 +281,25 @@ class AppAttachmentPreview extends StatelessWidget {
   }
 
   Widget _fallbackTile(BuildContext context, AppBrandTokens tokens) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(LucideIcons.imagePlus, size: 24, color: tokens.textMuted),
-          const SizedBox(height: 6),
-          Text(
-            attachment.label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 10, 12, expandable ? 34 : 12),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(LucideIcons.imagePlus, size: 22, color: tokens.textMuted),
+            const SizedBox(height: 5),
+            Flexible(
+              child: Text(
+                attachment.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

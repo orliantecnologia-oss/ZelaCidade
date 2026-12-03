@@ -43,7 +43,26 @@ class _ReportOccurrenceScreenState
   bool _locating = false;
   bool _submitting = false;
   bool _showOptionalDetails = false;
+  bool _appliedPreferredNb = false;
   Occurrence? _createdOccurrence;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_appliedPreferredNb) {
+      _appliedPreferredNb = true;
+      final prefNbId = ref.read(preferredNeighborhoodProvider);
+      if (prefNbId != null) {
+        final match = ItaperunaSeed.neighborhoods
+            .cast<Neighborhood?>()
+            .firstWhere((n) => n?.id == prefNbId, orElse: () => null);
+        if (match != null) {
+          _selectedNeighborhoodId = match.id;
+          _selectedPoint = LatLng(match.lat, match.lng);
+        }
+      }
+    }
+  }
 
   List<String> _quickHintsForCategory(String categoryId) {
     return switch (categoryId) {

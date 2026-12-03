@@ -294,4 +294,102 @@ void main() {
     final navTopScaled = tester.getTopLeft(find.text('Início')).dy;
     expect(navTopScaled, greaterThan(680));
   });
+
+  testWidgets('Fluxo Cidadão: Visitante acompanha ocorrência na aba Seguindo',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final publicOccs = ItaperunaSeed.occurrences()
+        .where((o) => o.isPublic && !o.moderationHidden)
+        .toList();
+    final extraOcc = publicOccs.firstWhere((o) => o.id != 'occ-1');
+    await container
+        .read(zelaRepositoryProvider)
+        .toggleFollowOccurrence(extraOcc.id);
+    container.read(dataRevisionProvider.notifier).bump();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            padding: EdgeInsets.only(top: 47, bottom: 34),
+          ),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('pt', 'BR'),
+            supportedLocales: const [Locale('pt', 'BR')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const MyRequestsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Seguindo (2)'), findsOneWidget);
+    expect(find.text(extraOcc.title), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Fluxo Cidadão: Seleção de bairro preferido na Home',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            padding: EdgeInsets.only(top: 47, bottom: 34),
+          ),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('pt', 'BR'),
+            supportedLocales: const [Locale('pt', 'BR')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const HomeScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Escolher meu bairro'), findsOneWidget);
+    await tester.tap(find.text('Escolher meu bairro'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    final firstNeighborhood = ItaperunaSeed.neighborhoods.first;
+    expect(find.text('Escolher Meu Bairro'), findsOneWidget);
+    await tester.tap(find.text(firstNeighborhood.name));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Bairro: ${firstNeighborhood.name}'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -633,6 +633,153 @@ class _OccurrenceDetailScreenState
                           ),
                           const SizedBox(height: 18),
                         ],
+                        // Comparativo visual Antes e Depois quando houver evidência de campo
+                        Builder(
+                          builder: (context) {
+                            final workOrders = ref
+                                    .watch(workOrdersProvider)
+                                    .asData
+                                    ?.value ??
+                                const <WorkOrder>[];
+                            final matchedWo =
+                                workOrders.cast<WorkOrder?>().firstWhere(
+                                      (w) => w?.occurrenceId == occ.id,
+                                      orElse: () => null,
+                                    );
+                            if (matchedWo == null ||
+                                (matchedWo.evidences.isEmpty &&
+                                    (matchedWo.completionNotes ?? '')
+                                        .isEmpty &&
+                                    (matchedWo.materialsUsed ?? '').isEmpty)) {
+                              return const SizedBox.shrink();
+                            }
+                            final afterPhoto = matchedWo.evidences.isNotEmpty
+                                ? matchedWo.evidences.last
+                                : null;
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 18),
+                              child: AppCard(
+                                backgroundColor: tokens.successBg,
+                                borderColor: tokens.success.withValues(alpha: 0.35),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Icon(
+                                          LucideIcons.circleCheck,
+                                          size: 18,
+                                          color: tokens.success,
+                                        ),
+                                        Semantics(
+                                          header: true,
+                                          child: Text(
+                                            'Evidência de campo (${matchedWo.osNumber})',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  color: tokens.success,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (afterPhoto != null) ...[
+                                      const SizedBox(height: 12),
+                                      if (occ.attachments.isNotEmpty)
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Antes',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .labelSmall,
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  AppAttachmentPreview(
+                                                    attachment:
+                                                        occ.attachments.first,
+                                                    aspectRatio: 4 / 3,
+                                                    borderRadius: 12,
+                                                    expandable: true,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Depois',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .labelSmall
+                                                        ?.copyWith(
+                                                          color: tokens.success,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  AppAttachmentPreview(
+                                                    attachment: afterPhoto,
+                                                    aspectRatio: 4 / 3,
+                                                    borderRadius: 12,
+                                                    expandable: true,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      else
+                                        AppAttachmentPreview(
+                                          attachment: afterPhoto,
+                                          aspectRatio: 16 / 9,
+                                          borderRadius: 14,
+                                          expandable: true,
+                                        ),
+                                    ],
+                                    if ((matchedWo.completionNotes ?? '')
+                                        .isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        matchedWo.completionNotes!,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                    if ((matchedWo.materialsUsed ?? '')
+                                        .isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Materiais aplicados: ${matchedWo.materialsUsed}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
 
                         // Barra de progresso 5 marcos com checkmarks + Histórico
                         OccurrenceTimelineView(

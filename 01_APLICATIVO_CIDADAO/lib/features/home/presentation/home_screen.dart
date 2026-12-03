@@ -292,13 +292,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           bottom: false,
                           top: true,
                           child: Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.only(bottom: 6),
                             child: _buildTopHeader(
                               context,
                               tokens: tokens,
                               greeting: greeting,
                               muni: muniAsync.asData?.value,
                               unreadNotifications: unreadNotifications,
+                              neighborhoods: neighborhoods,
+                              preferredNbId: preferredNbId,
                             ),
                           ),
                         ),
@@ -510,15 +512,93 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  Future<void> _openPreferredNeighborhoodSheet(
+    BuildContext context,
+    List<Neighborhood> neighborhoods,
+    String? preferredNbId,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          4,
+          20,
+          MediaQuery.viewPaddingOf(ctx).bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'Escolher Meu Bairro',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Destaca ocorrências e facilita novos registros na sua região.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  label: const Text('Toda a cidade'),
+                  selected: preferredNbId == null,
+                  onSelected: (_) async {
+                    await ref
+                        .read(zelaRepositoryProvider)
+                        .setPreferredNeighborhood(null);
+                    ref.read(dataRevisionProvider.notifier).bump();
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  },
+                ),
+                for (final nb in neighborhoods)
+                  ChoiceChip(
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    label: Text(nb.name),
+                    selected: preferredNbId == nb.id,
+                    onSelected: (_) async {
+                      await ref
+                          .read(zelaRepositoryProvider)
+                          .setPreferredNeighborhood(nb.id);
+                      ref.read(dataRevisionProvider.notifier).bump();
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildTopHeader(
     BuildContext context, {
     required AppBrandTokens tokens,
     required String greeting,
     required Municipality? muni,
     required int unreadNotifications,
+    required List<Neighborhood> neighborhoods,
+    required String? preferredNbId,
   }) {
     final primary = Theme.of(context).colorScheme.primary;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final preferredNb = preferredNbId == null
+        ? null
+        : neighborhoods.cast<Neighborhood?>().firstWhere(
+              (n) => n?.id == preferredNbId,
+              orElse: () => null,
+            );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -538,43 +618,102 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.civicTint,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.mapPin,
+                          size: 13,
+                          color: primary,
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            muni != null
+                                ? muni.displayCity.replaceAll('•', '·')
+                                : 'Itaperuna · RJ',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: tokens.civicTint,
+                  InkWell(
                     borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.mapPin,
-                        size: 13,
-                        color: primary,
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          muni != null
-                              ? muni.displayCity.replaceAll('•', '·')
-                              : 'Itaperuna · RJ',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                    onTap: () => _openPreferredNeighborhoodSheet(
+                      context,
+                      neighborhoods,
+                      preferredNbId,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: preferredNb != null
+                              ? tokens.primarySoft
+                              : tokens.surfaceMuted,
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(color: tokens.borderSubtle),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                preferredNb != null
+                                    ? 'Bairro: ${preferredNb.name}'
+                                    : 'Escolher meu bairro',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: preferredNb != null
+                                          ? primary
+                                          : tokens.textSecondary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            ExcludeSemantics(
+                              child: Icon(
+                                LucideIcons.chevronDown,
+                                size: 12,
+                                color: preferredNb != null
+                                    ? primary
+                                    : tokens.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -1246,18 +1385,48 @@ class _ResolvedShowcaseCarousel extends StatelessWidget {
                             Row(
                               children: [
                                 Expanded(
-                                  child: AppAttachmentPreview(
-                                    attachment: item.beforeAttachment!,
-                                    aspectRatio: 4 / 3,
-                                    borderRadius: 10,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Antes',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      AppAttachmentPreview(
+                                        attachment: item.beforeAttachment!,
+                                        aspectRatio: 4 / 3,
+                                        borderRadius: 10,
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(width: 6),
                                 Expanded(
-                                  child: AppAttachmentPreview(
-                                    attachment: item.afterAttachment!,
-                                    aspectRatio: 4 / 3,
-                                    borderRadius: 10,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Depois',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: tokens.success,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      AppAttachmentPreview(
+                                        attachment: item.afterAttachment!,
+                                        aspectRatio: 4 / 3,
+                                        borderRadius: 10,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],

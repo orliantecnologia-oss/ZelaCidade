@@ -339,59 +339,90 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                                               children: [
                                                 Semantics(
                                                   header: true,
-                                                  child: Text(
-                                                    'Cuide da cidade',
-                                                    textAlign: TextAlign.center,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .displaySmall
-                                                        ?.copyWith(
-                                                          fontSize: 28,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          color:
-                                                              tokens.textPrimary,
-                                                          height: 1.14,
+                                                  label:
+                                                      'Cuide da cidade com um toque.',
+                                                  child: ExcludeSemantics(
+                                                    child: Column(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .stretch,
+                                                      children: [
+                                                        Text(
+                                                          'Cuide da cidade',
+                                                          textAlign:
+                                                              TextAlign.center,
+                                                          style:
+                                                              Theme.of(context)
+                                                                  .textTheme
+                                                                  .displaySmall
+                                                                  ?.copyWith(
+                                                                    fontSize:
+                                                                        28,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w800,
+                                                                    color: tokens
+                                                                        .textPrimary,
+                                                                    height:
+                                                                        1.14,
+                                                                  ),
                                                         ),
+                                                        const SizedBox(
+                                                            height: 2),
+                                                        Wrap(
+                                                          alignment:
+                                                              WrapAlignment
+                                                                  .center,
+                                                          crossAxisAlignment:
+                                                              WrapCrossAlignment
+                                                                  .center,
+                                                          children: [
+                                                            Text(
+                                                              'com um ',
+                                                              style: Theme.of(
+                                                                      context)
+                                                                  .textTheme
+                                                                  .displaySmall
+                                                                  ?.copyWith(
+                                                                    fontSize:
+                                                                        28,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w800,
+                                                                    color: tokens
+                                                                        .textPrimary,
+                                                                    height:
+                                                                        1.14,
+                                                                  ),
+                                                            ),
+                                                            YellowBrushUnderline(
+                                                              word: 'toque.',
+                                                              drawProgress:
+                                                                  _brushAnim
+                                                                      .value,
+                                                              style: Theme.of(
+                                                                      context)
+                                                                  .textTheme
+                                                                  .displaySmall
+                                                                  ?.copyWith(
+                                                                    fontSize:
+                                                                        28,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w800,
+                                                                    color:
+                                                                        primary,
+                                                                    height:
+                                                                        1.14,
+                                                                  ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ],
+                                                    ),
                                                   ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Wrap(
-                                                  alignment:
-                                                      WrapAlignment.center,
-                                                  crossAxisAlignment:
-                                                      WrapCrossAlignment.center,
-                                                  children: [
-                                                    Text(
-                                                      'com um ',
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .displaySmall
-                                                          ?.copyWith(
-                                                            fontSize: 28,
-                                                            fontWeight:
-                                                                FontWeight.w800,
-                                                            color: tokens
-                                                                .textPrimary,
-                                                            height: 1.14,
-                                                          ),
-                                                    ),
-                                                    YellowBrushUnderline(
-                                                      word: 'toque.',
-                                                      drawProgress:
-                                                          _brushAnim.value,
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .displaySmall
-                                                          ?.copyWith(
-                                                            fontSize: 28,
-                                                            fontWeight:
-                                                                FontWeight.w800,
-                                                            color: primary,
-                                                            height: 1.14,
-                                                          ),
-                                                    ),
-                                                  ],
                                                 ),
                                                 const SizedBox(height: 10),
                                                 Text(
@@ -406,13 +437,35 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                                                         height: 1.45,
                                                       ),
                                                 ),
+                                                const SizedBox(height: 12),
+                                                const Wrap(
+                                                  alignment:
+                                                      WrapAlignment.center,
+                                                  spacing: 6,
+                                                  runSpacing: 6,
+                                                  children: [
+                                                    _WelcomeFeatureChip(
+                                                      icon: LucideIcons.camera,
+                                                      label: 'Foto + GPS',
+                                                    ),
+                                                    _WelcomeFeatureChip(
+                                                      icon:
+                                                          LucideIcons.fileCheck,
+                                                      label: 'Protocolo único',
+                                                    ),
+                                                    _WelcomeFeatureChip(
+                                                      icon: LucideIcons.shield,
+                                                      label: 'Sem CPF',
+                                                    ),
+                                                  ],
+                                                ),
                                               ],
                                             ),
                                           ),
                                         );
                                       },
                                     ),
-                                    const SizedBox(height: 22),
+                                    const SizedBox(height: 16),
                                     AnimatedBuilder(
                                       animation: _ctaAnim,
                                       builder: (context, child) {
@@ -622,4 +675,47 @@ class _WelcomeBottomWavesPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WelcomeBottomWavesPainter oldDelegate) =>
       oldDelegate.blue != blue || oldDelegate.yellow != yellow;
+}
+
+class _WelcomeFeatureChip extends StatelessWidget {
+  const _WelcomeFeatureChip({
+    required this.icon,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final primary = Theme.of(context).colorScheme.primary;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: tokens.civicTint,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: tokens.civicBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: Icon(icon, size: 13, color: primary),
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: tokens.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
