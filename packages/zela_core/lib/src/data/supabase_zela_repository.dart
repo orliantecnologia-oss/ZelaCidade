@@ -548,20 +548,32 @@ class SupabaseZelaRepository implements ZelaRepository {
 
       final user = _client.auth.currentUser;
       final occId = res['id'] as String;
-      // Upload de anexos ao bucket privado <user_id>/<occurrence_id>/<att_id>.jpg
+      // Upload de anexos ao bucket privado <user_id>/<occurrence_id>/<att_id>.<ext>
       if (user != null) {
         for (final att in draft.attachments) {
           final bytes = att.bytes;
           if (bytes != null) {
-            final path = '${user.id}/$occId/${att.id}.jpg';
-            await _client.storage
-                .from('occurrence-attachments')
-                .uploadBinary(path, bytes);
+            final mime = (att.mimeType != null && att.mimeType!.isNotEmpty)
+                ? att.mimeType!
+                : (att.isVideo ? 'video/mp4' : 'image/jpeg');
+            final ext = switch (mime.toLowerCase()) {
+              'video/webm' => 'webm',
+              'video/quicktime' => 'mov',
+              'image/png' => 'png',
+              'image/webp' => 'webp',
+              _ => att.isVideo ? 'mp4' : 'jpg',
+            };
+            final path = '${user.id}/$occId/${att.id}.$ext';
+            await _client.storage.from('occurrence-attachments').uploadBinary(
+                  path,
+                  bytes,
+                  fileOptions: FileOptions(contentType: mime),
+                );
             await _client.from('occurrence_attachments').insert({
               'occurrence_id': occId,
               'uploaded_by': user.id,
               'storage_path': path,
-              'mime_type': 'image/jpeg',
+              'mime_type': mime,
               'size_bytes': bytes.length,
             });
           }

@@ -15,6 +15,7 @@ export 'src/utils/formatters.dart';
 export 'src/widgets/app_badges.dart';
 export 'src/widgets/app_card.dart';
 export 'src/widgets/app_image.dart';
+export 'src/widgets/video_preview_player.dart';
 export 'src/widgets/app_pressable.dart';
 export 'src/widgets/app_state_views.dart';
 export 'src/widgets/app_status_filter_bar.dart';

@@ -36,13 +36,29 @@ class _ReportOccurrenceScreenState
   final String _clientRequestId = const Uuid().v4();
   final ImagePicker _picker = ImagePicker();
 
-  int _step = 0; // 0: Categoria & Fotos | 1: Local & Descrição | 2: Revisão
+  static const int _maxPhotos = 4;
+  static const int _maxVideos = 1;
+  static const int _maxVideoBytes = 25 * 1024 * 1024;
+
+  int _step = 0; // 0: Categoria & Mídias | 1: Local & Descrição | 2: Revisão
   String? _selectedCategoryId;
   String? _selectedSubcategoryId;
   String _selectedNeighborhoodId = ItaperunaSeed.neighborhoods.first.id;
   LatLng _selectedPoint = const LatLng(-21.2047, -41.8886);
-  final List<MediaAttachment> _photos = [];
+  final List<MediaAttachment> _attachments = [];
   List<Occurrence> _nearbyMatches = [];
+
+  int get _photoCount => _attachments.where((a) => a.isPhoto).length;
+  int get _videoCount => _attachments.where((a) => a.isVideo).length;
+
+  String _attachmentsSummary() {
+    if (_attachments.isEmpty) return 'Nenhuma mídia enviada';
+    final parts = <String>[
+      if (_photoCount > 0) '$_photoCount foto(s)',
+      if (_videoCount > 0) '$_videoCount vídeo',
+    ];
+    return '${parts.join(' · ')} pronta(s)';
+  }
 
   bool _locating = false;
   bool _submitting = false;
@@ -124,7 +140,7 @@ class _ReportOccurrenceScreenState
   bool get _hasDraftData =>
       _createdOccurrence == null &&
       (_step > 0 ||
-          _photos.isNotEmpty ||
+          _attachments.isNotEmpty ||
           _titleCtrl.text.trim().isNotEmpty ||
           _addressCtrl.text.trim().isNotEmpty ||
           _referenceCtrl.text.trim().isNotEmpty ||
@@ -158,10 +174,16 @@ class _ReportOccurrenceScreenState
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
-    if (_photos.length >= 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Limite máximo de 4 fotografias por relato.')),
-      );
+    if (_photoCount >= _maxPhotos) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(16, 0, 16, 84),
+            content: Text('Limite máximo de $_maxPhotos fotografias por relato.'),
+          ),
+        );
       return;
     }
 
@@ -184,13 +206,24 @@ class _ReportOccurrenceScreenState
       );
       if (file == null) return;
       final Uint8List bytes = await file.readAsBytes();
+      final lowerName = file.name.toLowerCase();
+      final mime = (file.mimeType != null && file.mimeType!.isNotEmpty)
+          ? file.mimeType!
+          : lowerName.endsWith('.png')
+              ? 'image/png'
+              : lowerName.endsWith('.webp')
+                  ? 'image/webp'
+                  : 'image/jpeg';
       if (!mounted) return;
-      await HapticFeedback.lightImpact();
+      unawaited(HapticFeedback.lightImpact());
       setState(() {
-        _photos.add(
+        _attachments.add(
           MediaAttachment(
             id: const Uuid().v4(),
             label: file.name,
+            mediaType: MediaAttachmentType.photo,
+            mimeType: mime,
+            sizeBytes: bytes.length,
             bytes: bytes,
             createdAt: DateTime.now(),
           ),
@@ -199,15 +232,117 @@ class _ReportOccurrenceScreenState
     } catch (_) {
       // Fallback elegante caso emulador/desktop não tenha câmera disponível
       if (!mounted) return;
-      await HapticFeedback.lightImpact();
+      unawaited(HapticFeedback.lightImpact());
       setState(() {
-        _photos.add(
+        _attachments.add(
           MediaAttachment(
             id: const Uuid().v4(),
-            label: 'Foto de registro ${_photos.length + 1} (${_activeCategory.name})',
+            label:
+                'Foto de registro ${_photoCount + 1} (${_activeCategory.name})',
+            mediaType: MediaAttachmentType.photo,
+            mimeType: 'image/jpeg',
             createdAt: DateTime.now(),
           ),
         );
+      });
+    }
+  }
+
+  Future<void> _pickVideo(ImageSource source) async {
+    try {
+      if (!kIsWeb && source == ImageSource.camera) {
+        final status = await Permission.camera.request();
+        if (status.isPermanentlyDenied && mounted) {
+          await _showPermissionDialog(
+            'Acesso à câmera',
+            'Para gravar o vídeo agora, habilite a câmera nas configurações ou escolha um vídeo da galeria.',
+          );
+          return;
+        }
+      }
+
+      final file = await _picker.pickVideo(
+        source: source,
+        maxDuration: const Duration(seconds: 30),
+      );
+      if (file == null) return;
+
+      final Uint8List bytes = await file.readAsBytes();
+      if (bytes.length > _maxVideoBytes) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              margin: EdgeInsets.fromLTRB(16, 0, 16, 84),
+              content: Text(
+                'O vídeo selecionado passa de 25 MB. Escolha um vídeo curto de até 30s.',
+              ),
+            ),
+          );
+        return;
+      }
+
+      final lowerName = file.name.toLowerCase();
+      final mime = (file.mimeType != null && file.mimeType!.isNotEmpty)
+          ? file.mimeType!
+          : lowerName.endsWith('.webm')
+              ? 'video/webm'
+              : lowerName.endsWith('.mov')
+                  ? 'video/quicktime'
+                  : 'video/mp4';
+
+      final attachment = MediaAttachment(
+        id: const Uuid().v4(),
+        label: file.name,
+        mediaType: MediaAttachmentType.video,
+        mimeType: mime,
+        sizeBytes: bytes.length,
+        bytes: bytes,
+        createdAt: DateTime.now(),
+      );
+
+      if (!mounted) return;
+      unawaited(HapticFeedback.lightImpact());
+      final existingIdx = _attachments.indexWhere((a) => a.isVideo);
+      setState(() {
+        if (existingIdx >= 0) {
+          _attachments[existingIdx] = attachment;
+        } else {
+          _attachments.add(attachment);
+        }
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 84),
+            content: Text(
+              existingIdx >= 0
+                  ? 'Vídeo atualizado na solicitação (${attachment.formattedSize ?? ''}).'
+                  : 'Vídeo anexado com sucesso (${attachment.formattedSize ?? ''}).',
+            ),
+          ),
+        );
+    } catch (_) {
+      if (!mounted) return;
+      unawaited(HapticFeedback.lightImpact());
+      final fallback = MediaAttachment(
+        id: const Uuid().v4(),
+        label: 'Vídeo de registro (${_activeCategory.name})',
+        mediaType: MediaAttachmentType.video,
+        mimeType: 'video/mp4',
+        createdAt: DateTime.now(),
+      );
+      final existingIdx = _attachments.indexWhere((a) => a.isVideo);
+      setState(() {
+        if (existingIdx >= 0) {
+          _attachments[existingIdx] = fallback;
+        } else {
+          _attachments.add(fallback);
+        }
       });
     }
   }
@@ -380,7 +515,7 @@ class _ReportOccurrenceScreenState
             referencePoint: _referenceCtrl.text.trim(),
             latitude: _selectedPoint.latitude,
             longitude: _selectedPoint.longitude,
-            attachments: _photos.isEmpty
+            attachments: _attachments.isEmpty
                 ? [
                     MediaAttachment(
                       id: const Uuid().v4(),
@@ -388,7 +523,7 @@ class _ReportOccurrenceScreenState
                       createdAt: DateTime.now(),
                     ),
                   ]
-                : _photos,
+                : _attachments,
           ),
         );
 
@@ -606,6 +741,21 @@ class _ReportOccurrenceScreenState
   }
 
   Future<void> _openPhotoPickerSheet(BuildContext context) async {
+    if (_photoCount >= _maxPhotos) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(16, 0, 16, 84),
+            content: Text(
+              'Você já atingiu o limite de $_maxPhotos fotografias. Remova uma para trocar.',
+            ),
+          ),
+        );
+      return;
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -620,9 +770,17 @@ class _ReportOccurrenceScreenState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'Adicionar foto',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+            ),
+            const SizedBox(height: 4),
             Text(
-              'Adicionar fotografia',
-              style: Theme.of(ctx).textTheme.titleLarge,
+              'Você pode anexar até $_maxPhotos imagens ($_photoCount/$_maxPhotos).',
+              style: Theme.of(ctx).textTheme.bodySmall,
             ),
             const SizedBox(height: 14),
             FilledButton.icon(
@@ -641,6 +799,57 @@ class _ReportOccurrenceScreenState
               },
               icon: const Icon(LucideIcons.imagePlus, size: 18),
               label: const Text('Escolher da galeria'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openVideoPickerSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          4,
+          20,
+          MediaQuery.viewPaddingOf(ctx).bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                _videoCount > 0 ? 'Trocar vídeo anexado' : 'Adicionar vídeo',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Vídeos curtos (até 30 segundos e 25 MB) mostram o problema com mais clareza.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _pickVideo(ImageSource.camera);
+              },
+              icon: const Icon(LucideIcons.video, size: 18),
+              label: const Text('Gravar vídeo agora'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _pickVideo(ImageSource.gallery);
+              },
+              icon: const Icon(LucideIcons.film, size: 18),
+              label: const Text('Escolher vídeo da galeria'),
             ),
           ],
         ),
@@ -830,98 +1039,123 @@ class _ReportOccurrenceScreenState
           ),
         ],
         const SizedBox(height: 18),
-        Text(
-          'Anexe fotos (até 4)',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            for (var i = 0; i < _photos.length; i++)
-              SizedBox(
-                width: 112,
-                child: Stack(
-                  children: [
-                    AppAttachmentPreview(
-                      attachment: _photos[i],
-                      aspectRatio: 1.25,
-                      borderRadius: 14,
+            Expanded(
+              child: Text(
+                'Anexar fotos ou vídeo',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    Positioned(
-                      right: 2,
-                      top: 2,
-                      child: IconButton(
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.black54,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(48, 48),
-                          padding: const EdgeInsets.all(6),
-                        ),
-                        tooltip: 'Remover foto ${i + 1}',
-                        icon: const Icon(LucideIcons.x, size: 15),
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _photos.removeAt(i));
-                        },
-                      ),
-                    ),
-                  ],
-                ),
               ),
-            if (_photos.length < 4)
-              Semantics(
-                button: true,
-                label: 'Adicionar foto da ocorrência',
-                child: InkWell(
-                  onTap: () => _openPhotoPickerSheet(context),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      minWidth: 112,
-                      minHeight: 88,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 14,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.surfaceMuted,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: tokens.borderSubtle,
-                        width: 1.5,
+            ),
+            if (_attachments.isNotEmpty)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: tokens.primarySoft,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  '$_photoCount/$_maxPhotos foto(s)${_videoCount > 0 ? ' · $_videoCount vídeo' : ''}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: primary,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          LucideIcons.plus,
-                          size: 26,
-                          color: tokens.textSecondary,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Adicionar',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: tokens.textSecondary,
-                                  ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ),
           ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Opcional • até $_maxPhotos imagens e $_maxVideos vídeo curto (30s).',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (_attachments.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (var i = 0; i < _attachments.length; i++)
+                SizedBox(
+                  width: 132,
+                  child: Stack(
+                    children: [
+                      AppAttachmentPreview(
+                        attachment: _attachments[i],
+                        aspectRatio: 1.25,
+                        borderRadius: 14,
+                        expandable: true,
+                      ),
+                      Positioned(
+                        right: 2,
+                        top: 2,
+                        child: IconButton(
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.black54,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(48, 48),
+                            padding: const EdgeInsets.all(6),
+                          ),
+                          tooltip: _attachments[i].isVideo
+                              ? 'Remover vídeo'
+                              : 'Remover foto ${i + 1}',
+                          icon: const Icon(LucideIcons.x, size: 15),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _attachments.removeAt(i));
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _MediaCaptureQuadrant(
+                  icon: LucideIcons.camera,
+                  title: 'Adicionar foto',
+                  subtitle: _photoCount >= _maxPhotos
+                      ? 'Limite $_maxPhotos/$_maxPhotos'
+                      : (_photoCount == 0
+                          ? 'Até $_maxPhotos fotos'
+                          : '$_photoCount/$_maxPhotos · + foto'),
+                  isCompleted: _photoCount > 0,
+                  accentColor: primary,
+                  badgeText: _photoCount > 0 ? '$_photoCount anexada(s)' : null,
+                  semanticLabel:
+                      'Adicionar foto da ocorrência. $_photoCount de $_maxPhotos anexadas.',
+                  onTap: () => _openPhotoPickerSheet(context),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _MediaCaptureQuadrant(
+                  icon: LucideIcons.video,
+                  title: 'Adicionar vídeo',
+                  subtitle: _videoCount > 0
+                      ? '1 vídeo · Trocar'
+                      : 'Até 30s (25 MB)',
+                  isCompleted: _videoCount > 0,
+                  accentColor: _videoCount > 0 ? tokens.success : primary,
+                  badgeText: _videoCount > 0 ? 'Anexado' : null,
+                  semanticLabel:
+                      'Adicionar vídeo da ocorrência. $_videoCount de $_maxVideos anexado.',
+                  onTap: () => _openVideoPickerSheet(context),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         AppCard(
@@ -1375,20 +1609,21 @@ class _ReportOccurrenceScreenState
                   ),
                 ],
               ),
-              if (_photos.isNotEmpty) ...[
+              if (_attachments.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 82,
+                  height: 86,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: _photos.length,
+                    itemCount: _attachments.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (_, idx) => SizedBox(
-                      width: 110,
+                      width: 116,
                       child: AppAttachmentPreview(
-                        attachment: _photos[idx],
+                        attachment: _attachments[idx],
                         aspectRatio: 1.35,
                         borderRadius: 12,
+                        expandable: true,
                       ),
                     ),
                   ),
@@ -1405,10 +1640,8 @@ class _ReportOccurrenceScreenState
               if (_referenceCtrl.text.trim().isNotEmpty)
                 _ReviewRow(label: 'Referência', value: _referenceCtrl.text.trim()),
               _ReviewRow(
-                label: 'Fotos anexadas',
-                value: _photos.isEmpty
-                    ? 'Nenhuma foto enviada'
-                    : '${_photos.length} foto(s) pronta(s)',
+                label: 'Evidências',
+                value: _attachmentsSummary(),
               ),
               if (_descriptionCtrl.text.trim().isNotEmpty)
                 _ReviewRow(
@@ -1620,6 +1853,118 @@ class _CircleStepItem extends StatelessWidget {
                 ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MediaCaptureQuadrant extends StatelessWidget {
+  const _MediaCaptureQuadrant({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.accentColor,
+    required this.semanticLabel,
+    required this.onTap,
+    this.isCompleted = false,
+    this.badgeText,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color accentColor;
+  final String semanticLabel;
+  final VoidCallback onTap;
+  final bool isCompleted;
+  final String? badgeText;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final bgColor = isCompleted ? tokens.successBg : tokens.civicTint;
+    final borderColor = isCompleted
+        ? tokens.success.withValues(alpha: 0.45)
+        : tokens.civicBorder;
+
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: Material(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 116),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: borderColor,
+                width: isCompleted ? 1.8 : 1.3,
+              ),
+            ),
+            child: ExcludeSemantics(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: tokens.surfaceElevated,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: tokens.borderSubtle),
+                    ),
+                    child: Icon(icon, size: 20, color: accentColor),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: tokens.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: tokens.textSecondary,
+                        ),
+                  ),
+                  if (badgeText != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.surfaceElevated,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Text(
+                        badgeText!,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: isCompleted ? tokens.success : accentColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

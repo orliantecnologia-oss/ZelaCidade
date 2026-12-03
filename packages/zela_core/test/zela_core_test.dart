@@ -455,5 +455,59 @@ void main() {
         handle.dispose();
       }
     });
+
+    testWidgets(
+        'MediaAttachment vídeo suporta metadados, preview acessível e lightbox',
+        (tester) async {
+      final videoAtt = MediaAttachment(
+        id: 'att-vid-1',
+        label: 'vazamento_rua.mp4',
+        mediaType: MediaAttachmentType.video,
+        mimeType: 'video/mp4',
+        sizeBytes: 3460301,
+        createdAt: DateTime(2026, 12, 3),
+      );
+      expect(videoAtt.isVideo, isTrue);
+      expect(videoAtt.isPhoto, isFalse);
+      expect(videoAtt.formattedSize, '3,3 MB');
+
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 180,
+                  child: AppAttachmentPreview(
+                    attachment: videoAtt,
+                    expandable: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Vídeo'), findsOneWidget);
+        expect(find.text('3,3 MB'), findsOneWidget);
+        expect(find.text('Reproduzir'), findsOneWidget);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+
+        await tester.tap(find.text('Reproduzir'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('vazamento_rua.mp4'), findsWidgets);
+        expect(
+          find.text('Vídeo anexado (3,3 MB) • Pronto para análise'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        handle.dispose();
+      }
+    });
   });
 }

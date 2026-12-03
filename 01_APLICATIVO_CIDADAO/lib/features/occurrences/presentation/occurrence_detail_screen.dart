@@ -1028,6 +1028,7 @@ class _OccurrenceDetailScreenState
                             itemBuilder: (context, index) =>
                                 AppAttachmentPreview(
                               attachment: occ.attachments[index + 1],
+                              expandable: true,
                             ),
                           ),
                         ],

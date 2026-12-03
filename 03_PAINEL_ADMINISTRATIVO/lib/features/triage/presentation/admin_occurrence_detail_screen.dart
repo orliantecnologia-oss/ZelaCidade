@@ -642,6 +642,7 @@ class _AdminOccurrenceDetailScreenState
                           attachment: occ.attachments[idx + 1],
                           aspectRatio: 1.4,
                           borderRadius: 10,
+                          expandable: true,
                         ),
                       ),
                     ),

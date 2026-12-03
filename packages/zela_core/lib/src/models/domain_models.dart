@@ -282,12 +282,18 @@ class UserProfile {
   }
 }
 
-/// Fotografia/anexo ligado à ocorrência ou evidência de OS.
+/// Tipo de mídia anexada à ocorrência ou evidência de OS.
+enum MediaAttachmentType { photo, video }
+
+/// Fotografia/vídeo anexado à ocorrência ou evidência de OS.
 @immutable
 class MediaAttachment {
   const MediaAttachment({
     required this.id,
     required this.label,
+    this.mediaType = MediaAttachmentType.photo,
+    this.mimeType,
+    this.sizeBytes,
     this.assetPath,
     this.networkUrl,
     this.bytes,
@@ -298,12 +304,34 @@ class MediaAttachment {
 
   final String id;
   final String label;
+  final MediaAttachmentType mediaType;
+  final String? mimeType;
+  final int? sizeBytes;
   final String? assetPath;
   final String? networkUrl;
   final Uint8List? bytes;
   final String stage; // citizen, before, during, after, impediment
   final bool isPublic;
   final DateTime createdAt;
+
+  bool get isVideo =>
+      mediaType == MediaAttachmentType.video ||
+      (mimeType?.toLowerCase().startsWith('video/') ?? false);
+
+  bool get isPhoto => !isVideo;
+
+  int? get effectiveSizeBytes => sizeBytes ?? bytes?.length;
+
+  String? get formattedSize {
+    final total = effectiveSizeBytes;
+    if (total == null || total <= 0) return null;
+    if (total < 1024 * 1024) {
+      final kb = (total / 1024).round();
+      return '$kb KB';
+    }
+    final mb = (total / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',');
+    return '$mb MB';
+  }
 }
 
 /// Evento da linha do tempo cronológica da ocorrência (RN006).

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/domain_models.dart';
 import '../theme/app_brand_tokens.dart';
+import 'video_preview_player.dart';
 
 /// Imagem com proporção reservada (`AspectRatio`), descrição semântica,
 /// fallback limpo e visualização opcional ampliada (`InteractiveViewer`).
@@ -22,6 +23,18 @@ class AppAttachmentPreview extends StatelessWidget {
   final bool expandable;
 
   String _semanticDescription() {
+    if (attachment.isVideo) {
+      final stageLabel = switch (attachment.stage) {
+        'before' => 'Vídeo antes do serviço',
+        'after' => 'Vídeo depois do serviço',
+        'during' => 'Vídeo durante o serviço',
+        'impediment' => 'Vídeo de impedimento',
+        _ => 'Vídeo anexado',
+      };
+      final sizeText =
+          attachment.formattedSize != null ? ', ${attachment.formattedSize}' : '';
+      return '$stageLabel: ${attachment.label}$sizeText';
+    }
     final stageLabel = switch (attachment.stage) {
       'before' => 'Foto antes do serviço',
       'after' => 'Foto depois do serviço',
@@ -104,16 +117,18 @@ class AppAttachmentPreview extends StatelessWidget {
                       ),
                     ),
                     Flexible(
-                      child: InteractiveViewer(
-                        minScale: 1.0,
-                        maxScale: 4.0,
-                        child: Center(
-                          child: _buildRawImageOrCard(
-                            ctx,
-                            AppBrandTokens.dark(),
-                          ),
-                        ),
-                      ),
+                      child: attachment.isVideo
+                          ? ZelaVideoPreviewPlayer(attachment: attachment)
+                          : InteractiveViewer(
+                              minScale: 1.0,
+                              maxScale: 4.0,
+                              child: Center(
+                                child: _buildRawImageOrCard(
+                                  ctx,
+                                  AppBrandTokens.dark(),
+                                ),
+                              ),
+                            ),
                     ),
                   ],
                 ),
@@ -151,20 +166,25 @@ class AppAttachmentPreview extends StatelessWidget {
                       color: const Color(0xCC0B0F17),
                       borderRadius: BorderRadius.circular(99),
                     ),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            LucideIcons.maximize2,
+                            attachment.isVideo
+                                ? LucideIcons.play
+                                : LucideIcons.maximize2,
                             size: 13,
                             color: Colors.white,
                           ),
-                          SizedBox(width: 5),
+                          const SizedBox(width: 5),
                           Text(
-                            'Ampliar',
-                            style: TextStyle(
+                            attachment.isVideo ? 'Reproduzir' : 'Ampliar',
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -183,7 +203,7 @@ class AppAttachmentPreview extends StatelessWidget {
 
     if (!expandable) {
       return Semantics(
-        image: true,
+        image: !attachment.isVideo,
         label: _semanticDescription(),
         child: ExcludeSemantics(child: visual),
       );
@@ -191,8 +211,10 @@ class AppAttachmentPreview extends StatelessWidget {
 
     return Semantics(
       button: true,
-      image: true,
-      label: '${_semanticDescription()}. Toque para ampliar imagem.',
+      image: !attachment.isVideo,
+      label: attachment.isVideo
+          ? '${_semanticDescription()}. Toque para visualizar vídeo.'
+          : '${_semanticDescription()}. Toque para ampliar imagem.',
       child: InkWell(
         borderRadius: BorderRadius.circular(borderRadius),
         onTap: () => _openLightbox(context),
@@ -209,6 +231,10 @@ class AppAttachmentPreview extends StatelessWidget {
     AppBrandTokens tokens, {
     BoxFit fit = BoxFit.cover,
   }) {
+    if (attachment.isVideo) {
+      return _videoThumbnailCard(context);
+    }
+
     final bytes = attachment.bytes;
     if (bytes != null) {
       return Image.memory(
@@ -300,6 +326,87 @@ class AppAttachmentPreview extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _videoThumbnailCard(BuildContext context) {
+    final sizeLabel = attachment.formattedSize;
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0F172A), Color(0xFF1E3A8A)],
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(10, 8, 10, expandable ? 32 : 8),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.video, size: 11, color: Colors.white),
+                  SizedBox(width: 4),
+                  Text(
+                    'Vídeo',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.65),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Icon(
+                    LucideIcons.play,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                ),
+                if (sizeLabel != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    sizeLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

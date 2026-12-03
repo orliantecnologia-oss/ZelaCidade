@@ -671,6 +671,76 @@ void main() {
     expect(fallbackPlace.neighborhoodId, firstNb.id);
     expect(fallbackPlace.formattedAddress, contains(firstNb.name));
   });
+
+  testWidgets(
+      'Mídia: Assistente exibe quadros lado a lado Adicionar foto e Adicionar vídeo',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1280));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final handle = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 1280),
+              padding: EdgeInsets.only(top: 47, bottom: 34),
+            ),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              locale: const Locale('pt', 'BR'),
+              supportedLocales: const [Locale('pt', 'BR')],
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const ReportOccurrenceScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final photoFinder = find.text('Adicionar foto');
+      final videoFinder = find.text('Adicionar vídeo');
+
+      expect(photoFinder, findsOneWidget);
+      expect(videoFinder, findsOneWidget);
+      // Garante que os dois quadros ficam lado a lado na mesma linha
+      expect(
+        (tester.getTopLeft(photoFinder).dy - tester.getTopLeft(videoFinder).dy)
+            .abs(),
+        lessThan(4.0),
+      );
+
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      await tester.tap(videoFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Gravar vídeo agora'), findsOneWidget);
+      expect(find.text('Escolher vídeo da galeria'), findsOneWidget);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      await tester.tap(photoFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Tirar foto agora'), findsOneWidget);
+      expect(find.text('Escolher da galeria'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      handle.dispose();
+    }
+  });
 }
 
 class _FakeZelaLocationService implements ZelaLocationService {
